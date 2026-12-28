@@ -1,8 +1,8 @@
 {
   "id": "timeburn",
   "name": "Timeburn",
-  "version": "0.2.2",
-  "minAppVersion": "1.7.2",
+  "version": "0.2.3",
+  "minAppVersion": "1.13.0",
   "description": "Five-column Day, Week, Month, Year, and Lifetime planner with inline Markdown notes.",
   "author": "divaltor",
   "authorUrl": "https://github.com/divaltor",
