@@ -1,6 +1,6 @@
 {
   "name": "obsidian-timeburn",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Five-column Day, Week, Month, Year, and Lifetime planner with inline Markdown notes.",
   "main": "main.js",
   "repository": {
@@ -8,13 +8,13 @@
     "url": "https://github.com/divaltor/timeburn.git"
   },
   "scripts": {
-    "dev": "bun run build.ts --watch",
-    "build": "bun check --no-script && bun run build.ts --prod",
+    "dev": "bun run scripts/build.ts --watch",
+    "build": "bun check --no-script && bun run scripts/build.ts --prod",
     "typecheck": "bun check --no-script",
     "lint": "bun lint --no-script && bun fmt --check",
     "format": "bun fmt",
     "test": "bun test",
-    "verify": "bun run typecheck && bun run lint && bun test && bun run build.ts --prod"
+    "verify": "bun run typecheck && bun run lint && bun test && bun run scripts/build.ts --prod"
   },
   "keywords": [
     "obsidian",
@@ -27,6 +27,9 @@
   "packageManager": "bun@1.5.0",
   "engines": {
     "bun": ">=1.5.0"
+  },
+  "overrides": {
+    "eslint-plugin-n/minimatch": "11.0.28"
   },
   "devDependencies": {
     "@interfere/landmines": "0.1.1",

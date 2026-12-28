@@ -1,4 +1,4 @@
-import { TFile, normalizePath } from "obsidian";
+import { TFile, TFolder, normalizePath } from "obsidian";
 import type { App } from "obsidian";
 import {
   addDays,
@@ -119,15 +119,38 @@ export class TimeburnStore {
     return Number(fm.year) === isoYear && Number(fm.week) === week;
   }
 
+  private collectMarkdownFilesInFolder(folderPath: string): TFile[] {
+    const root = this.app.vault.getAbstractFileByPath(normalizePath(folderPath));
+
+    if (!(root instanceof TFolder)) return [];
+
+    const files: TFile[] = [];
+    const stack: TFolder[] = [root];
+
+    while (stack.length > 0) {
+      const current = stack.pop();
+
+      if (current !== undefined) {
+        for (const child of current.children) {
+          if (child instanceof TFile && child.extension === "md") {
+            files.push(child);
+          } else if (child instanceof TFolder) {
+            stack.push(child);
+          }
+        }
+      }
+    }
+
+    return files;
+  }
+
   resolveWeeklyNote(targetDate: Date): ResolvedWeeklyNote | null {
     const folder = normalizeFolderPath(this.getSettings().weeklyNotesFolder);
 
     if (folder.length === 0) return null;
 
     const { isoYear, week } = getIsoWeekInfo(targetDate);
-    const folderPrefix = `${folder}/`;
-
-    const candidates = this.app.vault.getMarkdownFiles().filter((file) => file.path.startsWith(folderPrefix));
+    const candidates = this.collectMarkdownFilesInFolder(folder);
 
     const matchedByFrontmatter = candidates.find((file) => this.matchesWeeklyFrontmatter(file, isoYear, week));
 

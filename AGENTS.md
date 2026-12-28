@@ -1,7 +1,7 @@
 ## Critical Rules
 
 1. Use `bun` for package management, bundling, testing, typechecking (`bun check --no-script`), linting (`bun lint --no-script`), and formatting (`bun fmt`).
-2. Keep Obsidian runtime code browser/Electron-safe (`src/` must not import Node-only APIs). Use `Bun.*` APIs in build scripts and tooling (`build.ts`).
+2. Keep Obsidian runtime code browser/Electron-safe (`src/` must not import Node-only APIs). Use `Bun.*` APIs in build scripts and tooling (`scripts/build.ts`).
 3. Use Obsidian design tokens (`--background-primary`, `--text-normal`, `--background-modifier-border`, etc.) exclusively in `styles.css`—never hardcode colors or override user fonts.
 4. Keep styling native and compliant with `eslint-plugin-obsidianmd`: use `setCssProps` with CSS variables for dynamic values, `activeDocument` for popout window safety, `createEl`/`createDiv`/`createFragment` instead of `innerHTML`, and sentence case in UI labels.
 5. Don't run `test` unless you change code related to those tests.

@@ -3,10 +3,10 @@
  * Zero hardcoded colors or external font overrides: adapts to Light, Dark, Minimal, and community themes.
  */
 
-.tb-view-root {
+.workspace-leaf-content .view-content.tb-view-root {
   --tb-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  padding: 0 !important;
-  overflow: hidden !important;
+  padding: 0;
+  overflow: hidden;
   background-color: var(--background-primary);
   color: var(--text-normal);
   font-family: var(--font-interface);
@@ -514,8 +514,8 @@
   gap: 6px 14px;
 }
 
-.tb-col-title {
-  margin: 0 !important;
+.workspace-leaf-content .tb-view-root h2.tb-col-title {
+  margin: 0;
   padding: 0;
   font-size: 17px;
   font-weight: 600;
@@ -525,7 +525,7 @@
   text-wrap: balance;
 }
 
-.tb-col-header--day .tb-col-title {
+.workspace-leaf-content .tb-view-root .tb-col-header--day h2.tb-col-title {
   font-size: 28px;
   font-weight: 700;
   line-height: 1.05;
@@ -566,7 +566,6 @@
   overscroll-behavior: contain;
   padding: 0 calc(var(--tb-col-x) - var(--tb-row-x)) 16px;
   scroll-padding-block: 16px;
-  scrollbar-width: thin;
 }
 
 /* ── Yesterday Catch-up ──────────────────────────────────────────────────── */
@@ -777,30 +776,34 @@
   color: var(--text-accent);
 }
 
-.workspace-leaf-content .tb-view-root input.tb-inline-edit,
-.workspace-leaf-content .tb-view-root input.tb-quick-add-input {
+.workspace-leaf-content .view-content.tb-view-root input[type="text"].tb-inline-edit,
+.workspace-leaf-content .view-content.tb-view-root input[type="text"].tb-quick-add-input,
+.workspace-leaf-content .view-content.tb-view-root input[type="text"].tb-inline-edit:focus,
+.workspace-leaf-content .view-content.tb-view-root input[type="text"].tb-quick-add-input:focus,
+.workspace-leaf-content .view-content.tb-view-root input[type="text"].tb-inline-edit:hover,
+.workspace-leaf-content .view-content.tb-view-root input[type="text"].tb-quick-add-input:hover {
   display: block;
   width: 100%;
-  height: calc(13.5px * 1.42) !important;
-  min-height: 0 !important;
-  border: none !important;
-  outline: none !important;
-  box-shadow: none !important;
-  background: transparent !important;
-  padding: 0 !important;
-  margin: 0 !important;
+  height: calc(13.5px * 1.42);
+  min-height: 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
   font-family: inherit;
-  font-size: 13.5px !important;
-  line-height: 1.42 !important;
+  font-size: 13.5px;
+  line-height: 1.42;
   color: var(--text-normal);
   box-sizing: border-box;
 }
 
 @media (pointer: coarse) {
-  .workspace-leaf-content .tb-view-root input.tb-inline-edit,
-  .workspace-leaf-content .tb-view-root input.tb-quick-add-input {
-    font-size: 16px !important;
-    height: calc(16px * 1.42) !important;
+  .workspace-leaf-content .view-content.tb-view-root input[type="text"].tb-inline-edit,
+  .workspace-leaf-content .view-content.tb-view-root input[type="text"].tb-quick-add-input {
+    font-size: 16px;
+    height: calc(16px * 1.42);
   }
 }
 
@@ -904,7 +907,9 @@
   border-top-color: var(--text-muted);
 }
 
-.workspace-leaf-content .tb-view-root textarea.tb-notes-canvas {
+.workspace-leaf-content .view-content.tb-view-root textarea.tb-notes-canvas,
+.workspace-leaf-content .view-content.tb-view-root textarea.tb-notes-canvas:focus,
+.workspace-leaf-content .view-content.tb-view-root textarea.tb-notes-canvas:hover {
   display: block;
   width: 100%;
   flex: 1 0 auto;
@@ -912,37 +917,37 @@
   min-height: 120px;
   resize: none;
   overflow: hidden;
-  border: none !important;
-  outline: none !important;
-  box-shadow: none !important;
-  background: transparent !important;
-  padding: 0 !important;
-  margin: 0 !important;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
   font-family: var(--font-text, var(--font-interface));
-  font-size: 13.5px !important;
-  line-height: 1.55 !important;
+  font-size: 13.5px;
+  line-height: 1.55;
   color: var(--text-normal);
   box-sizing: border-box;
 }
 
-.workspace-leaf-content .tb-view-root textarea.tb-notes-canvas.is-measuring {
+.workspace-leaf-content .view-content.tb-view-root textarea.tb-notes-canvas.is-measuring {
   height: auto;
 }
 
-.workspace-leaf-content .tb-view-root textarea.tb-notes-canvas::placeholder {
+.workspace-leaf-content .view-content.tb-view-root textarea.tb-notes-canvas::placeholder {
   color: var(--text-faint);
   opacity: 0;
   transition: opacity 140ms var(--tb-ease-out);
 }
 
 .tb-notes-area:hover textarea.tb-notes-canvas::placeholder,
-.workspace-leaf-content .tb-view-root textarea.tb-notes-canvas:focus::placeholder {
+.workspace-leaf-content .view-content.tb-view-root textarea.tb-notes-canvas:focus::placeholder {
   opacity: 0.65;
 }
 
 @media (pointer: coarse) {
-  .workspace-leaf-content .tb-view-root textarea.tb-notes-canvas {
-    font-size: 16px !important;
+  .workspace-leaf-content .view-content.tb-view-root textarea.tb-notes-canvas {
+    font-size: 16px;
   }
 }
 
@@ -1116,10 +1121,11 @@
 /* ── Reduced Motion & Touch / Mobile Adjustments ─────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {
-  .workspace-leaf-content .tb-view-root button:active,
-  .workspace-leaf-content .tb-view-root button:hover .tb-footer-arrow,
-  .workspace-leaf-content .tb-view-root button:hover svg {
-    transform: none !important;
+  .workspace-leaf-content .view-content.tb-view-root button:active,
+  .workspace-leaf-content .view-content.tb-view-root button.tb-footer-main:hover .tb-footer-arrow,
+  .workspace-leaf-content .view-content.tb-view-root button.tb-footer-step--prev:hover svg,
+  .workspace-leaf-content .view-content.tb-view-root button.tb-footer-step--next:hover svg {
+    transform: none;
   }
 
   .tb-progress-fill,
