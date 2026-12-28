@@ -360,7 +360,7 @@
   min-width: 0;
 }
 
-/* Continuous single-line timeline (Lifetime) */
+/* Continuous single-line timeline (Today, Lifetime) */
 .tb-progress-track.tb-timeline--continuous {
   height: 3.5px;
   border-radius: 999px;
@@ -379,7 +379,7 @@
   transition: transform 240ms var(--tb-ease-out);
 }
 
-/* Segmented timeline (Today = 4×6h quarters, Week = 7 Mon–Sun days) */
+/* Segmented timeline (Week = 7 Mon–Sun days) */
 .tb-progress-track.tb-timeline--segments {
   display: flex;
   align-items: center;

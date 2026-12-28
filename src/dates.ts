@@ -13,13 +13,6 @@ const MS_PER_DAY = 86_400_000;
 
 const WEEKDAY_NAMES_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
 
-const DAY_QUARTER_LABELS = [
-  "Night · 00:00–06:00",
-  "Morning · 06:00–12:00",
-  "Afternoon · 12:00–18:00",
-  "Evening · 18:00–24:00",
-] as const;
-
 export function createDefaultOffsets(): HorizonOffsets {
   return { day: 0, week: 0, month: 0, year: 0 };
 }
@@ -388,18 +381,6 @@ export function getTimelineModel(
   lifetimeTaskProgress = 0,
 ): TimelineModel {
   const progress = getHorizonProgress(kind, now, offset, settings, lifetimeTaskProgress);
-
-  if (kind === "day") {
-    const minutes = now.getHours() * 60 + now.getMinutes();
-    const quarterIndex = Math.min(3, Math.floor(minutes / 360));
-    const quarterFill = (minutes - quarterIndex * 360) / 360;
-
-    return {
-      variant: "segments",
-      progress,
-      segments: buildUniformSegments(DAY_QUARTER_LABELS, offset, quarterIndex, quarterFill),
-    };
-  }
 
   if (kind === "week") {
     const dayIndex = getIsoWeekInfo(now).dayOfWeek - 1;

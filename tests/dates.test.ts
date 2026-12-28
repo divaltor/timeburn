@@ -87,13 +87,8 @@ describe("dates", () => {
     const settings: TimeburnSettings = { ...DEFAULT_SETTINGS, birthYear: 1994, lifespanYears: 80 };
 
     const day = getTimelineModel("day", oct12, 0, settings);
-    expect(day.variant).toBe("segments");
-
-    if (day.variant === "segments") {
-      expect(day.segments).toHaveLength(4);
-      expect(day.segments.map((s) => s.state)).toEqual(["past", "past", "current", "future"]);
-      expect(day.segments[2].fill).toBeCloseTo(0.5, 4);
-    }
+    expect(day.variant).toBe("continuous");
+    expect(day.progress).toBeCloseTo(15 / 24, 4);
 
     const week = getTimelineModel("week", oct12, 0, settings);
     expect(week.variant).toBe("segments");
