@@ -1,12 +1,9 @@
-import { Plugin, type WorkspaceLeaf } from "obsidian";
+import { Plugin } from "obsidian";
+import type { App, WorkspaceLeaf } from "obsidian";
 import { TimeburnSettingTab } from "./settings";
 import { TimeburnStore } from "./store";
-import {
-  ALL_HORIZONS,
-  DEFAULT_SETTINGS,
-  type HorizonKind,
-  type TimeburnSettings,
-} from "./types";
+import { ALL_HORIZONS, DEFAULT_SETTINGS } from "./types";
+import type { HorizonKind, TimeburnSettings } from "./types";
 import { TimeburnView, VIEW_TYPE_TIMEBURN } from "./view";
 
 const HORIZON_COMMAND_LABEL: Record<HorizonKind, string> = {
@@ -17,11 +14,44 @@ const HORIZON_COMMAND_LABEL: Record<HorizonKind, string> = {
   lifetime: "lifetime",
 };
 
+interface SettingManager {
+  open: () => void;
+  openTabById: (id: string) => void;
+}
+
+interface AppWithSetting extends App {
+  setting?: {
+    open?: () => void;
+    openTabById?: (id: string) => void;
+  };
+}
+
+function getSettingManager(app: App): SettingManager | null {
+  const { setting }: AppWithSetting = app;
+
+  if (setting === undefined) return null;
+
+  const { open, openTabById } = setting;
+
+  if (typeof open !== "function" || typeof openTabById !== "function") {
+    return null;
+  }
+
+  return {
+    open: () => {
+      open.call(setting);
+    },
+    openTabById: (id: string) => {
+      openTabById.call(setting, id);
+    },
+  };
+}
+
 export default class TimeburnPlugin extends Plugin {
   settings: TimeburnSettings = { ...DEFAULT_SETTINGS };
   store!: TimeburnStore;
 
-  async onload(): Promise<void> {
+  override async onload(): Promise<void> {
     await this.loadSettings();
     this.store = new TimeburnStore(this.app, () => this.settings);
 
@@ -64,13 +94,16 @@ export default class TimeburnPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    const saved = (await this.loadData()) as Partial<TimeburnSettings> | null;
+    const raw: unknown = await this.loadData();
+
+    const saved = typeof raw === "object" && raw !== null ? (raw as Partial<TimeburnSettings>) : null;
+
     this.settings = {
       ...DEFAULT_SETTINGS,
       ...saved,
       visibleHorizons: {
         ...DEFAULT_SETTINGS.visibleHorizons,
-        ...(saved?.visibleHorizons ?? {}),
+        ...saved?.visibleHorizons,
       },
     };
   }
@@ -89,27 +122,28 @@ export default class TimeburnPlugin extends Plugin {
   }
 
   openSettings(): void {
-    const settingApi = (
-      this.app as unknown as {
-        setting?: { open: () => void; openTabById: (id: string) => void };
-      }
-    ).setting;
-    if (settingApi) {
-      settingApi.open();
-      settingApi.openTabById(this.manifest.id);
+    const manager = getSettingManager(this.app);
+
+    if (manager !== null) {
+      manager.open();
+      manager.openTabById(this.manifest.id);
     }
   }
 
   async activateView(): Promise<TimeburnView | null> {
     const { workspace } = this.app;
-    let leaf: WorkspaceLeaf | null = workspace.getLeavesOfType(VIEW_TYPE_TIMEBURN)[0] ?? null;
+    const existingLeaf = workspace.getLeavesOfType(VIEW_TYPE_TIMEBURN).at(0) ?? null;
+    let leaf: WorkspaceLeaf;
 
-    if (!leaf) {
+    if (existingLeaf === null) {
       leaf = workspace.getLeaf("tab");
       await leaf.setViewState({ type: VIEW_TYPE_TIMEBURN, active: true });
+    } else {
+      leaf = existingLeaf;
     }
 
     await workspace.revealLeaf(leaf);
+
     return leaf.view instanceof TimeburnView ? leaf.view : null;
   }
 }

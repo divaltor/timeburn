@@ -14,7 +14,7 @@ import {
 } from "../src/markdown";
 
 describe("markdown", () => {
-  test("parseTasks skips frontmatter and code fences and supports Unicode tags", () => {
+  test("test_parse_tasks_skips_frontmatter_and_fences_when_extracting_unicode_tags", () => {
     const md = [
       "---",
       "date: 2026-10-12",
@@ -38,13 +38,11 @@ describe("markdown", () => {
     expect(tasks[2].tags).toEqual(["#work"]);
   });
 
-  test("extractTags ignores URL anchors and pure numeric hashes", () => {
-    expect(extractTags("Check https://example.com#anchor issue #123 and #valid-tag")).toEqual([
-      "#valid-tag",
-    ]);
+  test("test_extract_tags_ignores_anchors_and_numbers_when_parsing_inline_text", () => {
+    expect(extractTags("Check https://example.com#anchor issue #123 and #valid-tag")).toEqual(["#valid-tag"]);
   });
 
-  test("splitTrailingTags separates trailing tags while preserving inline tags", () => {
+  test("test_split_trailing_tags_separates_suffix_tags_when_inline_tags_present", () => {
     expect(splitTrailingTags("Отложить 2000€ #деньги #эмиграция")).toEqual({
       body: "Отложить 2000€",
       trailingTags: ["#деньги", "#эмиграция"],
@@ -55,7 +53,7 @@ describe("markdown", () => {
     });
   });
 
-  test("section scoping reads and appends only inside the configured heading", () => {
+  test("test_section_scoping_reads_and_appends_only_inside_target_heading_when_configured", () => {
     const md = [
       "## Notes",
       "- [ ] Unrelated note task",
@@ -77,7 +75,7 @@ describe("markdown", () => {
     expect(updated.indexOf("- [ ] New goal")).toBeLessThan(updated.indexOf("## Summary"));
   });
 
-  test("unified weekly note separates Day 1..7 tasks, Day prose, Weekly goals, and Weekly notes", () => {
+  test("test_unified_weekly_note_isolates_day_and_weekly_sections_when_editing_and_moving", () => {
     const weekly = [
       "---",
       "type: weekly",
@@ -101,58 +99,49 @@ describe("markdown", () => {
     expect(day1Tasks.map((t) => t.text)).toEqual(["Build Timeburn view"]);
 
     expect(parseSectionNotes(weekly, { date: "2026-12-28" })).toBe("Good progress today.");
-    expect(parseSectionNotes(weekly, { heading: "# Weekly notes" })).toBe(
-      "What worked this week?"
-    );
+    expect(parseSectionNotes(weekly, { heading: "# Weekly notes" })).toBe("What worked this week?");
 
     const withWeeklyGoal = appendTask(weekly, "Ship weekly support", {
       heading: "# Weekly goals",
       insertBeforeHeading: "# Weekly notes",
     });
-    expect(withWeeklyGoal.indexOf("# Weekly goals")).toBeLessThan(
-      withWeeklyGoal.indexOf("# Weekly notes")
-    );
-    expect(
-      parseTasks(withWeeklyGoal, "53 Decisions.md", { heading: "# Weekly goals" }).map(
-        (t) => t.text
-      )
-    ).toEqual(["Ship weekly support"]);
 
-    const withEditedDayNotes = updateSectionNotes(
-      withWeeklyGoal,
-      "Updated Monday reflection.\nSecond line.",
-      { date: "2026-12-28" }
-    );
-    expect(
-      parseTasks(withEditedDayNotes, "53 Decisions.md", { date: "2026-12-28" }).map(
-        (t) => t.text
-      )
-    ).toEqual(["Build Timeburn view"]);
+    expect(withWeeklyGoal.indexOf("# Weekly goals")).toBeLessThan(withWeeklyGoal.indexOf("# Weekly notes"));
+    expect(parseTasks(withWeeklyGoal, "53 Decisions.md", { heading: "# Weekly goals" }).map((t) => t.text)).toEqual([
+      "Ship weekly support",
+    ]);
+
+    const withEditedDayNotes = updateSectionNotes(withWeeklyGoal, "Updated Monday reflection.\nSecond line.", {
+      date: "2026-12-28",
+    });
+
+    expect(parseTasks(withEditedDayNotes, "53 Decisions.md", { date: "2026-12-28" }).map((t) => t.text)).toEqual([
+      "Build Timeburn view",
+    ]);
     expect(parseSectionNotes(withEditedDayNotes, { date: "2026-12-28" })).toBe(
-      "Updated Monday reflection.\nSecond line."
+      "Updated Monday reflection.\nSecond line.",
     );
-    expect(
-      parseTasks(withEditedDayNotes, "53 Decisions.md", { date: "2026-12-29" }).map(
-        (t) => t.text
-      )
-    ).toEqual(["Tuesday item"]);
+    expect(parseTasks(withEditedDayNotes, "53 Decisions.md", { date: "2026-12-29" }).map((t) => t.text)).toEqual([
+      "Tuesday item",
+    ]);
 
-    const weeklyGoalTask = parseTasks(withEditedDayNotes, "53 Decisions.md", {
+    const [weeklyGoalTask] = parseTasks(withEditedDayNotes, "53 Decisions.md", {
       heading: "# Weekly goals",
-    })[0];
+    });
+
     const moved = moveTaskBetweenSectionsInFile(withEditedDayNotes, weeklyGoalTask.lineIndex, {
       date: "2026-12-28",
     });
+
     expect(parseTasks(moved, "53 Decisions.md", { heading: "# Weekly goals" })).toEqual([]);
-    expect(
-      parseTasks(moved, "53 Decisions.md", { date: "2026-12-28" }).map((t) => t.text)
-    ).toEqual(["Build Timeburn view", "Ship weekly support"]);
-    expect(parseSectionNotes(moved, { date: "2026-12-28" })).toBe(
-      "Updated Monday reflection.\nSecond line."
-    );
+    expect(parseTasks(moved, "53 Decisions.md", { date: "2026-12-28" }).map((t) => t.text)).toEqual([
+      "Build Timeburn view",
+      "Ship weekly support",
+    ]);
+    expect(parseSectionNotes(moved, { date: "2026-12-28" })).toBe("Updated Monday reflection.\nSecond line.");
   });
 
-  test("toggle, update, delete, and reorder preserve surrounding lines", () => {
+  test("test_task_mutations_preserve_surrounding_lines_when_toggling_editing_deleting_and_reordering", () => {
     const md = ["# Day", "- [ ] First", "- [ ] Second", "- [ ] Third"].join("\n");
 
     const toggled = toggleTaskAtLine(md, 1);
@@ -162,12 +151,7 @@ describe("markdown", () => {
     expect(edited.split("\n")[1]).toBe("- [x] First edited");
 
     const reordered = reorderTaskInFile(edited, 3, 1);
-    expect(reordered.split("\n")).toEqual([
-      "# Day",
-      "- [ ] Third",
-      "- [x] First edited",
-      "- [ ] Second",
-    ]);
+    expect(reordered.split("\n")).toEqual(["# Day", "- [ ] Third", "- [x] First edited", "- [ ] Second"]);
 
     const deleted = deleteTaskAtLine(reordered, 2);
     expect(deleted.split("\n")).toEqual(["# Day", "- [ ] Third", "- [ ] Second"]);

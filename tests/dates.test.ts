@@ -9,10 +9,11 @@ import {
   getIsoWeeksInYear,
   resolveHorizonPath,
 } from "../src/dates";
-import { DEFAULT_SETTINGS, type TimeburnSettings } from "../src/types";
+import { DEFAULT_SETTINGS } from "../src/types";
+import type { TimeburnSettings } from "../src/types";
 
 describe("dates", () => {
-  test("ISO week math handles 53-week years and year boundaries", () => {
+  test("test_iso_week_math_handles_53_week_years_when_crossing_year_boundaries", () => {
     expect(getIsoWeeksInYear(2026)).toBe(53);
     const w53 = getIsoWeekInfo(new Date(2026, 11, 28, 12, 0, 0));
     expect(w53).toEqual({ isoYear: 2026, week: 53, weeksInYear: 53, dayOfWeek: 1 });
@@ -23,38 +24,27 @@ describe("dates", () => {
     expect(crossYear.dayOfWeek).toBe(1);
   });
 
-  test("formatPathTemplate supports both W[WW] and [W]WW templates", () => {
+  test("test_format_path_template_expands_tokens_when_using_bracket_escapes", () => {
     const tokens = { year: 2026, month: 10, day: 12, week: 41 };
-    expect(formatPathTemplate("Timeburn/Weekly/YYYY-W[WW].md", tokens)).toBe(
-      "Timeburn/Weekly/2026-W41.md"
-    );
+    expect(formatPathTemplate("Timeburn/Weekly/YYYY-W[WW].md", tokens)).toBe("Timeburn/Weekly/2026-W41.md");
     expect(formatPathTemplate("Periodic/YYYY-[W]WW", tokens)).toBe("Periodic/2026-W41.md");
     expect(formatPathTemplate("/Daily//YYYY-MM-DD.md", tokens)).toBe("Daily/2026-10-12.md");
   });
 
-  test("resolveHorizonPath uses ISO year for week paths across year boundary", () => {
+  test("test_resolve_horizon_path_uses_iso_year_when_week_crosses_year_boundary", () => {
     const settings: TimeburnSettings = { ...DEFAULT_SETTINGS };
-    const dec29_2025 = new Date(2025, 11, 29, 12, 0, 0);
-    expect(resolveHorizonPath("week", settings, dec29_2025, 0)).toBe(
-      "Timeburn/Weekly/2026-W01.md"
-    );
-    expect(resolveHorizonPath("day", settings, dec29_2025, 1)).toBe(
-      "Timeburn/Daily/2025-12-30.md"
-    );
-    expect(resolveHorizonPath("month", settings, dec29_2025, 1)).toBe(
-      "Timeburn/Monthly/2026-01.md"
-    );
-    expect(resolveHorizonPath("year", settings, dec29_2025, 1)).toBe(
-      "Timeburn/Yearly/2026.md"
-    );
-    expect(resolveHorizonPath("lifetime", settings, dec29_2025, 0)).toBe(
-      "Timeburn/Lifetime.md"
-    );
+    const dec292025 = new Date(2025, 11, 29, 12, 0, 0);
+    expect(resolveHorizonPath("week", settings, dec292025, 0)).toBe("Timeburn/Weekly/2026-W01.md");
+    expect(resolveHorizonPath("day", settings, dec292025, 1)).toBe("Timeburn/Daily/2025-12-30.md");
+    expect(resolveHorizonPath("month", settings, dec292025, 1)).toBe("Timeburn/Monthly/2026-01.md");
+    expect(resolveHorizonPath("year", settings, dec292025, 1)).toBe("Timeburn/Yearly/2026.md");
+    expect(resolveHorizonPath("lifetime", settings, dec292025, 0)).toBe("Timeburn/Lifetime.md");
   });
 
-  test("getHorizonMeta computes labels, age, and progress", () => {
+  test("test_get_horizon_meta_computes_labels_age_and_progress_when_birth_year_set", () => {
     const now = new Date(2026, 9, 12, 14, 15, 0);
     const offsets = createDefaultOffsets();
+
     const settings: TimeburnSettings = {
       ...DEFAULT_SETTINGS,
       birthYear: 1994,
@@ -77,23 +67,13 @@ describe("dates", () => {
     expect(lifeMeta.progress).toBeLessThan(0.42);
   });
 
-  test("weekly note template generation and custom title extraction", () => {
-    expect(extractWeeklyNoteTitle("01 Personal/weekly notes/2026/53 Decisions.md", 53)).toBe(
-      "Decisions"
-    );
-    expect(extractWeeklyNoteTitle("01 Personal/weekly notes/2026/52 Lost Love.md", 52)).toBe(
-      "Lost Love"
-    );
+  test("test_weekly_note_template_and_title_extraction_when_using_custom_titles", () => {
+    expect(extractWeeklyNoteTitle("01 Personal/weekly notes/2026/53 Decisions.md", 53)).toBe("Decisions");
+    expect(extractWeeklyNoteTitle("01 Personal/weekly notes/2026/52 Lost Love.md", 52)).toBe("Lost Love");
     expect(extractWeeklyNoteTitle("Timeburn/Weekly/2026-W53.md", 53)).toBeUndefined();
-    expect(
-      extractWeeklyNoteTitle("01 Personal/weekly notes/2026/53 Week 53.md", 53)
-    ).toBeUndefined();
+    expect(extractWeeklyNoteTitle("01 Personal/weekly notes/2026/53 Week 53.md", 53)).toBeUndefined();
 
-    const generated = buildWeeklyNoteTemplate(
-      new Date(2026, 11, 28, 12, 0, 0),
-      "# Weekly goals",
-      "# Weekly notes"
-    );
+    const generated = buildWeeklyNoteTemplate(new Date(2026, 11, 28, 12, 0, 0), "# Weekly goals", "# Weekly notes");
     expect(generated).toContain("type: weekly\nweek: 53\nyear: 2026");
     expect(generated).toContain("## Day 1 - 2026-12-28 - Monday");
     expect(generated).toContain("## Day 7 - 2027-01-03 - Sunday");

@@ -1,5 +1,5 @@
 import { watch } from "node:fs";
-import builtins from "builtin-modules";
+import { builtinModules } from "node:module";
 
 const isProd = process.argv.includes("--prod");
 const isWatch = process.argv.includes("--watch");
@@ -18,8 +18,8 @@ const external = [
   "@lezer/common",
   "@lezer/highlight",
   "@lezer/lr",
-  ...builtins,
-  ...builtins.map((mod) => `node:${mod}`),
+  ...builtinModules,
+  ...builtinModules.map((mod) => `node:${mod}`),
 ];
 
 async function runBuild(): Promise<boolean> {
@@ -39,22 +39,27 @@ async function runBuild(): Promise<boolean> {
     for (const log of result.logs) {
       console.error(log);
     }
+
     return false;
   }
 
   const outFile = Bun.file("main.js");
   const sizeKb = (outFile.size / 1024).toFixed(1);
   console.info(`Built main.js (${sizeKb} KB, ${isProd ? "prod" : "dev"})`);
+
   return true;
 }
 
 const ok = await runBuild();
+
 if (!isWatch) {
   process.exit(ok ? 0 : 1);
 }
 
 console.info("Watching src/ for changes...");
+
 let rebuildTimer: ReturnType<typeof setTimeout> | null = null;
+
 watch("src", { recursive: true }, () => {
   if (rebuildTimer) clearTimeout(rebuildTimer);
   rebuildTimer = setTimeout(() => {

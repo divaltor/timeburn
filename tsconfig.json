@@ -1,16 +1,10 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
+    "target": "ES2023",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "lib": [
-      "DOM",
-      "DOM.Iterable",
-      "ES2022"
-    ],
-    "types": [
-      "bun"
-    ],
+    "lib": ["DOM", "DOM.Iterable", "ES2023"],
+    "types": ["bun"],
     "strict": true,
     "noImplicitAny": true,
     "noEmit": true,
@@ -18,9 +12,5 @@
     "skipLibCheck": true,
     "esModuleInterop": true
   },
-  "include": [
-    "src/**/*.ts",
-    "tests/**/*.ts",
-    "build.ts"
-  ]
+  "include": ["src/**/*.ts", "tests/**/*.ts", "build.ts"]
 }

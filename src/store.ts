@@ -1,4 +1,5 @@
-import { type App, normalizePath, TFile } from "obsidian";
+import { TFile, normalizePath } from "obsidian";
+import type { App } from "obsidian";
 import {
   addDays,
   buildWeeklyNoteTemplate,
@@ -17,12 +18,12 @@ import {
   parseSectionNotes,
   parseTasks,
   reorderTaskInFile,
-  type SectionSpec,
   sectionTargetsEqual,
   toggleTaskAtLine,
   updateSectionNotes,
   updateTaskAtLine,
 } from "./markdown";
+import type { SectionSpec } from "./markdown";
 import type {
   HorizonColumnMeta,
   HorizonKind,
@@ -45,14 +46,18 @@ export interface TaskLocation {
 }
 
 export class TimeburnStore {
-  constructor(
-    private readonly app: App,
-    private readonly getSettings: () => TimeburnSettings
-  ) {}
+  private readonly app: App;
+  private readonly getSettings: () => TimeburnSettings;
+
+  constructor(app: App, getSettings: () => TimeburnSettings) {
+    this.app = app;
+    this.getSettings = getSettings;
+  }
 
   private getFile(rawPath: string): TFile | null {
     const normalized = normalizePath(rawPath);
     const abstract = this.app.vault.getAbstractFileByPath(normalized);
+
     return abstract instanceof TFile ? abstract : null;
   }
 
@@ -60,12 +65,15 @@ export class TimeburnStore {
     const normalized = normalizePath(filePath);
     const parts = normalized.split("/");
     parts.pop();
+
     if (parts.length === 0) return;
 
     let current = "";
+
     for (const part of parts) {
-      current = current ? `${current}/${part}` : part;
-      if (!this.app.vault.getAbstractFileByPath(current)) {
+      current = current.length > 0 ? `${current}/${part}` : part;
+
+      if (this.app.vault.getAbstractFileByPath(current) === null) {
         await this.app.vault.createFolder(current);
       }
     }
@@ -73,75 +81,77 @@ export class TimeburnStore {
 
   private isInsideWeeklyFolder(filePath: string): boolean {
     const folder = normalizeFolderPath(this.getSettings().weeklyNotesFolder);
-    if (!folder) return false;
+
+    if (folder.length === 0) return false;
+
     const normalized = normalizePath(filePath);
+
     return normalized === folder || normalized.startsWith(`${folder}/`);
   }
 
-  private async ensureFile(
-    rawPath: string,
-    initialContent = "",
-    anchorDate?: Date
-  ): Promise<TFile> {
+  private async ensureFile(rawPath: string, initialContent = "", anchorDate?: Date): Promise<TFile> {
     const existing = this.getFile(rawPath);
-    if (existing) return existing;
+
+    if (existing !== null) return existing;
 
     const normalized = normalizePath(rawPath);
     await this.ensureParentFolders(normalized);
 
     let seed = initialContent;
-    if (!seed && anchorDate && this.isInsideWeeklyFolder(normalized)) {
+
+    if (seed.length === 0 && anchorDate !== undefined && this.isInsideWeeklyFolder(normalized)) {
       const settings = this.getSettings();
-      seed = buildWeeklyNoteTemplate(
-        anchorDate,
-        settings.weeklyGoalsHeading,
-        settings.weeklyNotesHeading
-      );
+      seed = buildWeeklyNoteTemplate(anchorDate, settings.weeklyGoalsHeading, settings.weeklyNotesHeading);
     }
-    return this.app.vault.create(normalized, seed);
+
+    return await this.app.vault.create(normalized, seed);
   }
 
-  /**
-   * Resolves a weekly note under `weeklyNotesFolder` using Obsidian's metadataCache
-   * (`type: weekly`, `year`, `week`), with a folder/filename prefix fallback.
-   */
+  private matchesWeeklyFrontmatter(file: TFile, isoYear: number, week: number): boolean {
+    const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+
+    if (fm === undefined) return false;
+
+    const fmType = fm.type === undefined ? "" : String(fm.type).toLowerCase();
+
+    if (fmType.length > 0 && fmType !== "weekly") return false;
+
+    return Number(fm.year) === isoYear && Number(fm.week) === week;
+  }
+
   resolveWeeklyNote(targetDate: Date): ResolvedWeeklyNote | null {
     const folder = normalizeFolderPath(this.getSettings().weeklyNotesFolder);
-    if (!folder) return null;
+
+    if (folder.length === 0) return null;
 
     const { isoYear, week } = getIsoWeekInfo(targetDate);
     const folderPrefix = `${folder}/`;
-    const candidates = this.app.vault
-      .getMarkdownFiles()
-      .filter((file) => file.path.startsWith(folderPrefix));
 
-    for (const file of candidates) {
-      const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
-      if (!fm) continue;
-      const fmType = fm.type !== undefined ? String(fm.type).toLowerCase() : "";
-      if (fmType && fmType !== "weekly") continue;
-      const fmYear = Number(fm.year);
-      const fmWeek = Number(fm.week);
-      if (fmYear === isoYear && fmWeek === week) {
-        return {
-          filePath: file.path,
-          noteTitle: extractWeeklyNoteTitle(file.path, week),
-          exists: true,
-        };
-      }
+    const candidates = this.app.vault.getMarkdownFiles().filter((file) => file.path.startsWith(folderPrefix));
+
+    const matchedByFrontmatter = candidates.find((file) => this.matchesWeeklyFrontmatter(file, isoYear, week));
+
+    if (matchedByFrontmatter !== undefined) {
+      return {
+        filePath: matchedByFrontmatter.path,
+        noteTitle: extractWeeklyNoteTitle(matchedByFrontmatter.path, week),
+        exists: true,
+      };
     }
 
     const yearPrefix = `${folder}/${isoYear}/`;
-    const weekPrefixRe = new RegExp(`^0?${week}(?:\\s|$|[-·:])`);
-    for (const file of candidates) {
-      if (!file.path.startsWith(yearPrefix)) continue;
-      if (weekPrefixRe.test(file.basename)) {
-        return {
-          filePath: file.path,
-          noteTitle: extractWeeklyNoteTitle(file.path, week),
-          exists: true,
-        };
-      }
+    const weekPrefixRe = new RegExp(`^0?${week}(?:\\s|$|[-·:])`, "u");
+
+    const matchedByName = candidates.find(
+      (file) => file.path.startsWith(yearPrefix) && weekPrefixRe.test(file.basename),
+    );
+
+    if (matchedByName !== undefined) {
+      return {
+        filePath: matchedByName.path,
+        noteTitle: extractWeeklyNoteTitle(matchedByName.path, week),
+        exists: true,
+      };
     }
 
     return {
@@ -154,13 +164,13 @@ export class TimeburnStore {
     kind: HorizonKind,
     now: Date,
     offsets: HorizonOffsets,
-    lifetimeTaskProgress = 0
+    lifetimeTaskProgress = 0,
   ): HorizonColumnMeta {
     const settings = this.getSettings();
     const meta = getHorizonMeta(kind, now, offsets, settings, lifetimeTaskProgress);
     const weeklyFolder = normalizeFolderPath(settings.weeklyNotesFolder);
 
-    if (!weeklyFolder) {
+    if (weeklyFolder.length === 0) {
       return meta;
     }
 
@@ -170,7 +180,8 @@ export class TimeburnStore {
     if (kind === "week") {
       const target = getTargetDate("week", now, offsets.week);
       const resolved = this.resolveWeeklyNote(target);
-      if (resolved) {
+
+      if (resolved !== null) {
         return {
           ...meta,
           filePath: resolved.filePath,
@@ -191,12 +202,13 @@ export class TimeburnStore {
     if (kind === "day" && settings.useWeeklyNoteForDays) {
       const target = getTargetDate("day", now, offsets.day);
       const resolved = this.resolveWeeklyNote(target);
-      if (resolved) {
-        const isoDate = formatIsoDate(target);
+
+      if (resolved !== null) {
         const daySection: SectionTarget = {
-          date: isoDate,
+          date: formatIsoDate(target),
           insertBeforeHeading: goalsHeading,
         };
+
         return {
           ...meta,
           filePath: resolved.filePath,
@@ -216,9 +228,10 @@ export class TimeburnStore {
     const yesterday = addDays(now, -1);
     const weeklyFolder = normalizeFolderPath(settings.weeklyNotesFolder);
 
-    if (weeklyFolder && settings.useWeeklyNoteForDays) {
+    if (weeklyFolder.length > 0 && settings.useWeeklyNoteForDays) {
       const resolved = this.resolveWeeklyNote(yesterday);
-      if (resolved) {
+
+      if (resolved !== null) {
         return {
           filePath: resolved.filePath,
           section: {
@@ -231,6 +244,7 @@ export class TimeburnStore {
     }
 
     const meta = getHorizonMeta("day", now, { day: -1, week: 0, month: 0, year: 0 }, settings);
+
     return {
       filePath: meta.filePath,
       section: meta.taskSection,
@@ -240,103 +254,111 @@ export class TimeburnStore {
 
   private getDefaultSection(): SectionSpec {
     const heading = this.getSettings().taskSectionHeading.trim();
-    return heading ? { heading } : undefined;
+
+    return heading.length > 0 ? { heading } : undefined;
   }
 
   async readTasks(filePath: string, section?: SectionSpec): Promise<TimeburnTask[]> {
     const file = this.getFile(filePath);
-    if (!file) return [];
+
+    if (file === null) return [];
+
     const content = await this.app.vault.cachedRead(file);
+
     return parseTasks(content, file.path, section ?? this.getDefaultSection());
   }
 
   async readNotes(filePath: string, section?: SectionSpec): Promise<string> {
     const file = this.getFile(filePath);
-    if (!file) return "";
+
+    if (file === null) return "";
+
     const content = await this.app.vault.cachedRead(file);
+
     return parseSectionNotes(content, section);
   }
 
   async saveNotes(target: TaskLocation, newNotes: string): Promise<void> {
     const existing = this.getFile(target.filePath);
-    if (!existing) {
-      if (!newNotes.trim()) return;
+
+    if (existing === null) {
+      if (newNotes.trim().length === 0) return;
+
       const created = await this.ensureFile(target.filePath, "", target.anchorDate);
-      await this.app.vault.process(created, (content) =>
-        updateSectionNotes(content, newNotes, target.section)
-      );
+      await this.app.vault.process(created, (content) => updateSectionNotes(content, newNotes, target.section));
+
       return;
     }
 
-    await this.app.vault.process(existing, (content) =>
-      updateSectionNotes(content, newNotes, target.section)
-    );
+    await this.app.vault.process(existing, (content) => updateSectionNotes(content, newNotes, target.section));
   }
 
   async addTask(target: TaskLocation, text: string, completed = false): Promise<void> {
     const trimmed = text.trim();
-    if (!trimmed) return;
+
+    if (trimmed.length === 0) return;
 
     const section = target.section ?? this.getDefaultSection();
     const existing = this.getFile(target.filePath);
 
-    if (!existing) {
+    if (existing === null) {
       const created = await this.ensureFile(target.filePath, "", target.anchorDate);
-      await this.app.vault.process(created, (content) =>
-        appendTask(content, trimmed, section, completed)
-      );
+      await this.app.vault.process(created, (content) => appendTask(content, trimmed, section, completed));
+
       return;
     }
 
-    await this.app.vault.process(existing, (content) =>
-      appendTask(content, trimmed, section, completed)
-    );
+    await this.app.vault.process(existing, (content) => appendTask(content, trimmed, section, completed));
   }
 
   async toggleTask(filePath: string, lineIndex: number): Promise<void> {
     const file = this.getFile(filePath);
-    if (!file) return;
+
+    if (file === null) return;
+
     await this.app.vault.process(file, (content) => toggleTaskAtLine(content, lineIndex));
   }
 
   async updateTask(filePath: string, lineIndex: number, newText: string): Promise<void> {
     const file = this.getFile(filePath);
-    if (!file) return;
+
+    if (file === null) return;
+
     const trimmed = newText.trim();
-    if (!trimmed) {
+
+    if (trimmed.length === 0) {
       await this.deleteTask(filePath, lineIndex);
+
       return;
     }
-    await this.app.vault.process(file, (content) =>
-      updateTaskAtLine(content, lineIndex, trimmed)
-    );
+
+    await this.app.vault.process(file, (content) => updateTaskAtLine(content, lineIndex, trimmed));
   }
 
   async deleteTask(filePath: string, lineIndex: number): Promise<void> {
     const file = this.getFile(filePath);
-    if (!file) return;
+
+    if (file === null) return;
+
     await this.app.vault.process(file, (content) => deleteTaskAtLine(content, lineIndex));
   }
 
-  async reorderTask(
-    filePath: string,
-    fromLineIndex: number,
-    targetLineIndex: number
-  ): Promise<void> {
+  async reorderTask(filePath: string, fromLineIndex: number, targetLineIndex: number): Promise<void> {
     const file = this.getFile(filePath);
-    if (!file) return;
-    await this.app.vault.process(file, (content) =>
-      reorderTaskInFile(content, fromLineIndex, targetLineIndex)
-    );
+
+    if (file === null) return;
+
+    await this.app.vault.process(file, (content) => reorderTaskInFile(content, fromLineIndex, targetLineIndex));
   }
 
   async moveTask(
     from: { filePath: string; lineIndex: number; section?: SectionTarget },
     to: TaskLocation,
-    targetLineIndex?: number
+    targetLineIndex?: number,
   ): Promise<void> {
     const sourceFile = this.getFile(from.filePath);
-    if (!sourceFile) return;
+
+    if (sourceFile === null) return;
 
     const sameFile = normalizePath(from.filePath) === normalizePath(to.filePath);
     const sameSection = sectionTargetsEqual(from.section, to.section);
@@ -345,14 +367,16 @@ export class TimeburnStore {
       if (targetLineIndex !== undefined) {
         await this.reorderTask(from.filePath, from.lineIndex, targetLineIndex);
       }
+
       return;
     }
 
     if (sameFile) {
       const targetSection = to.section ?? this.getDefaultSection();
       await this.app.vault.process(sourceFile, (content) =>
-        moveTaskBetweenSectionsInFile(content, from.lineIndex, targetSection, targetLineIndex)
+        moveTaskBetweenSectionsInFile(content, from.lineIndex, targetSection, targetLineIndex),
       );
+
       return;
     }
 
@@ -360,38 +384,39 @@ export class TimeburnStore {
     const sourceSection = from.section ?? this.getDefaultSection();
     const tasks = parseTasks(sourceContent, sourceFile.path, sourceSection);
     const task = tasks.find((item) => item.lineIndex === from.lineIndex);
-    if (!task) return;
+
+    if (task === undefined) return;
 
     const targetSection = to.section ?? this.getDefaultSection();
     let targetFile = this.getFile(to.filePath);
 
     // Write destination first so a failed write never drops the task.
-    if (!targetFile) {
+    if (targetFile === null) {
       targetFile = await this.ensureFile(to.filePath, "", to.anchorDate);
       await this.app.vault.process(targetFile, (content) =>
-        appendTask(content, task.text, targetSection, task.completed)
+        appendTask(content, task.text, targetSection, task.completed),
       );
-    } else if (targetLineIndex !== undefined) {
+    } else if (targetLineIndex === undefined) {
       await this.app.vault.process(targetFile, (content) =>
-        insertTaskAtLine(content, task.text, targetLineIndex, task.completed)
+        appendTask(content, task.text, targetSection, task.completed),
       );
     } else {
       await this.app.vault.process(targetFile, (content) =>
-        appendTask(content, task.text, targetSection, task.completed)
+        insertTaskAtLine(content, task.text, targetLineIndex, task.completed),
       );
     }
 
-    await this.app.vault.process(sourceFile, (content) =>
-      deleteTaskAtLine(content, from.lineIndex)
-    );
+    await this.app.vault.process(sourceFile, (content) => deleteTaskAtLine(content, from.lineIndex));
   }
 
   async openNote(filePath: string, createIfMissing = true, anchorDate?: Date): Promise<void> {
     let file = this.getFile(filePath);
-    if (!file) {
+
+    if (file === null) {
       if (!createIfMissing) return;
       file = await this.ensureFile(filePath, "", anchorDate);
     }
+
     const leaf = this.app.workspace.getLeaf("tab");
     await leaf.openFile(file);
   }

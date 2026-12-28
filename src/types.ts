@@ -2,13 +2,7 @@ export type HorizonKind = "day" | "week" | "month" | "year" | "lifetime";
 
 export type NavigableHorizon = Exclude<HorizonKind, "lifetime">;
 
-export const ALL_HORIZONS: readonly HorizonKind[] = [
-  "day",
-  "week",
-  "month",
-  "year",
-  "lifetime",
-];
+export const ALL_HORIZONS: readonly HorizonKind[] = ["day", "week", "month", "year", "lifetime"];
 
 export interface HorizonOffsets {
   day: number;

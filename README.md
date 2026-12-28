@@ -12,8 +12,6 @@ Five-column **Day, Week, Month, Year, and Lifetime** planner for Obsidian, backe
 
 ## Installation
 
-### Manual / local development
-
 1. Download `main.js`, `manifest.json`, and `styles.css` from the latest GitHub Release (or build locally with `bun run build`).
 2. Place them in `<your-vault>/.obsidian/plugins/timeburn/` (or symlink this folder during development).
 3. Enable **Timeburn** in **Settings → Community plugins**.
@@ -23,5 +21,5 @@ Five-column **Day, Week, Month, Year, and Lifetime** planner for Obsidian, backe
 ```bash
 bun install
 bun run dev       # watch mode
-bun run check     # tsgo typecheck + Biome + Obsidian ESLint + tests + production build
+bun run verify    # bun check + bun lint + bun fmt --check + Obsidian ESLint + bun test + prod build
 ```
