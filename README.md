@@ -1,25 +1,47 @@
 # Timeburn
 
-Five-column **Day, Week, Month, Year, and Lifetime** planner for Obsidian, backed by plain Markdown notes and styled natively with Obsidian design tokens.
+A 5-column planner for Obsidian. Put Today, Week, Month, Year, and Lifetime next to each other, backed by plain Markdown notes in your vault.
 
-## Features
+![Timeburn 5-column planner in Obsidian](./images/screenshot.png)
 
-- **Five planning horizons side by side**: `Today`, `Week`, `Month`, `Year`, and `Lifetime` with subtle progress bars, `1 px` dividers, and zero card clutter.
-- **Direct borderless notes**: write prose notes below the separator in any column with debounced auto-save—never disturbing your `- [ ]` task lines.
-- **Weekly notes (Templater) integration**: optionally point **Weekly notes folder** to a folder such as `01 Personal/weekly notes` to match notes by frontmatter (`type: weekly`, `year`, `week`) even with custom filenames like `53 Decisions.md`. Supports mapping `Today` directly to `## Day N - YYYY-MM-DD` headings inside the same weekly note.
-- **Keyboard-first**: press `1`–`5` or `N` to add goals, `↑`/`↓`/`←`/`→` to navigate, `Space` to complete, `Enter` to edit inline, `Alt+Arrows` to reorder or move across columns, `R` to focus notes, `[`/`]` to step periods, `H` to hide completed, and `T` to return to today.
-- **Native Light & Dark theme support**: uses Obsidian CSS variables exclusively.
+## How it works
 
-## Installation
+Each column points to a Markdown note. Checkboxes in that note become goals, and everything else below the separator is a plain notes area that saves automatically as you type without touching your `- [ ]` lines.
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the latest GitHub Release (or build locally with `bun run build`).
-2. Place them in `<your-vault>/.obsidian/plugins/timeburn/` (or symlink this folder during development).
-3. Enable **Timeburn** in **Settings → Community plugins**.
+Progress bars at the top of each column track elapsed time: a continuous bar for Today and Lifetime, 7 day segments for Week, and a solid bar with remaining dots for Month and Year. Drag goals between columns to reschedule them, click a goal to edit it inline, or filter the board by `#tag`.
+
+Timeburn reads your Obsidian theme variables instead of shipping its own palette, so it follows whatever light or dark theme you already use.
+
+## Weekly notes
+
+If you keep weekly notes with Templater or a custom naming scheme (like `01 Personal/weekly notes/2026/53 Decisions.md`), set **Weekly notes folder** in Settings. Timeburn matches files by frontmatter (`type: weekly`, `year`, `week`) instead of requiring fixed filenames.
+
+You can also turn on **Use weekly note for day column** to keep `Today` inside the matching `## Day N - YYYY-MM-DD` section of that same weekly note, while weekly goals and weekly notes stay in their own headings.
+
+## Keyboard shortcuts
+
+| Key                       | Action                                      |
+| ------------------------- | ------------------------------------------- |
+| `1` to `5` or `N`         | Add a goal to a column                      |
+| `Arrow keys` or `J` / `K` | Move between goals and columns              |
+| `Space`                   | Toggle completion                           |
+| `Enter` or `E`            | Edit goal inline                            |
+| `Alt + Arrows`            | Reorder a goal or move it to another column |
+| `R`                       | Focus the inline notes area                 |
+| `[` / `]`                 | Step the active column backward or forward  |
+| `H`                       | Hide or show completed goals                |
+| `T`                       | Return all columns to today                 |
+
+## Install
+
+Install **Timeburn** from **Settings -> Community plugins -> Browse** in Obsidian (requires Obsidian `1.13.0` or later).
+
+To install manually from a GitHub release, download `main.js`, `manifest.json`, and `styles.css` into `<your-vault>/.obsidian/plugins/timeburn/` and enable Timeburn in Community plugins.
 
 ## Development
 
 ```bash
 bun install
-bun run dev       # watch mode
-bun run verify    # bun check + bun lint + bun fmt --check + bun test + prod build
+bun run dev
+bun run verify
 ```

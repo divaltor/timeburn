@@ -551,28 +551,11 @@ export class TimeburnView extends ItemView {
     this.restoreTaskFocus(target.filePath, target.lineIndex);
   }
 
-  private collectSortedTags(
-    snapshots: ColumnSnapshot[],
-    catchupTasks: TimeburnTask[],
-  ): { sortedTags: string[]; tagsLower: Set<string> } {
-    const allTagsMap = new Map<string, string>();
+  private hasTagInSnapshots(tag: string, snapshots: ColumnSnapshot[], catchupTasks: TimeburnTask[]): boolean {
+    const lower = tag.toLowerCase();
+    const matches = (tasks: TimeburnTask[]) => tasks.some((task) => task.tags.some((t) => t.toLowerCase() === lower));
 
-    const addTaskTags = (tasks: TimeburnTask[]): void => {
-      for (const task of tasks) {
-        for (const tag of task.tags) {
-          const lower = tag.toLowerCase();
-
-          if (!allTagsMap.has(lower)) allTagsMap.set(lower, tag);
-        }
-      }
-    };
-
-    for (const snap of snapshots) addTaskTags(snap.tasks);
-    addTaskTags(catchupTasks);
-
-    const sortedTags = [...allTagsMap.values()].toSorted((a, b) => a.localeCompare(b));
-
-    return { sortedTags, tagsLower: new Set(allTagsMap.keys()) };
+    return snapshots.some((snap) => matches(snap.tasks)) || matches(catchupTasks);
   }
 
   private captureScrollState(): { gridLeft: number; colTops: Map<string, number> } {
@@ -690,9 +673,7 @@ export class TimeburnView extends ItemView {
 
     this.lastSnapshots = snapshots;
 
-    const { sortedTags, tagsLower } = this.collectSortedTags(snapshots, catchupTasks);
-
-    if (this.activeTag !== null && !tagsLower.has(this.activeTag.toLowerCase())) {
+    if (this.activeTag !== null && !this.hasTagInSnapshots(this.activeTag, snapshots, catchupTasks)) {
       this.activeTag = null;
     }
 
@@ -711,7 +692,7 @@ export class TimeburnView extends ItemView {
       attr: { role: "status", "aria-live": "polite", "aria-atomic": "true" },
     });
 
-    this.buildTopBar(shell, sortedTags);
+    this.buildTopBar(shell);
 
     const grid = shell.createDiv({
       cls: "tb-columns",
@@ -737,7 +718,7 @@ export class TimeburnView extends ItemView {
     }
   }
 
-  private buildTopBar(parent: HTMLElement, allTags: string[]): void {
+  private buildTopBar(parent: HTMLElement): void {
     const { settings } = this.plugin;
 
     const bar = parent.createDiv({
@@ -748,8 +729,23 @@ export class TimeburnView extends ItemView {
     const left = bar.createDiv({ cls: "tb-topbar-group tb-topbar-left" });
     left.createSpan({ cls: "tb-brand", text: "Timeburn" });
 
-    if (allTags.length > 0 || this.activeTag !== null) {
-      this.buildTagFilterButton(left, allTags);
+    if (this.activeTag !== null) {
+      const clearTagBtn = left.createEl("button", {
+        cls: "tb-pill-btn tb-tag-filter is-active",
+        text: `${this.activeTag} ×`,
+        attr: {
+          type: "button",
+          "aria-label": `Clear ${this.activeTag} filter`,
+          title: `Clear ${this.activeTag} filter`,
+          "data-control-id": TAG_FILTER_CONTROL,
+        },
+      });
+
+      clearTagBtn.addEventListener("click", () => {
+        this.activeTag = null;
+        this.announce("Cleared tag filter");
+        void this.refresh();
+      });
     }
 
     const hideDoneBtn = left.createEl("button", {
@@ -831,54 +827,6 @@ export class TimeburnView extends ItemView {
     setIcon(settingsBtn, "settings");
     settingsBtn.addEventListener("click", () => {
       this.plugin.openSettings();
-    });
-  }
-
-  private buildTagFilterButton(parent: HTMLElement, allTags: string[]): void {
-    const tagBtn = parent.createEl("button", {
-      cls: `tb-pill-btn tb-tag-filter ${this.activeTag === null ? "" : "is-active"}`,
-      text: this.activeTag ?? "#all-tags",
-      attr: {
-        type: "button",
-        "aria-label": "Filter goals by tag",
-        "aria-haspopup": "menu",
-        "data-control-id": TAG_FILTER_CONTROL,
-      },
-    });
-
-    tagBtn.addEventListener("click", (evt) => {
-      const menu = new Menu();
-      menu.addItem((item) =>
-        item
-          .setTitle("#all-tags")
-          .setChecked(this.activeTag === null)
-          .onClick(() => {
-            this.activeTag = null;
-            this.pendingFocus = { type: "control", controlId: TAG_FILTER_CONTROL };
-            this.announce("Showing all tags");
-            void this.refresh();
-          }),
-      );
-
-      if (allTags.length > 0) {
-        menu.addSeparator();
-
-        for (const tag of allTags) {
-          menu.addItem((item) =>
-            item
-              .setTitle(tag)
-              .setChecked(this.activeTag?.toLowerCase() === tag.toLowerCase())
-              .onClick(() => {
-                this.activeTag = tag;
-                this.pendingFocus = { type: "control", controlId: TAG_FILTER_CONTROL };
-                this.announce(`Filtered by ${tag}`);
-                void this.refresh();
-              }),
-          );
-        }
-      }
-
-      menu.showAtMouseEvent(evt);
     });
   }
 
