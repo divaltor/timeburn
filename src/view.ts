@@ -1358,8 +1358,11 @@ export class TimeburnView extends ItemView {
     columnTarget: TaskLocation,
     renderComp: Component,
   ): void {
+    const clampedDepth = Math.min(task.depth, 4);
+    const subtaskCls = clampedDepth > 0 ? "is-subtask" : "";
+
     const row = listEl.createDiv({
-      cls: `tb-task ${task.completed ? "is-completed" : ""}`,
+      cls: `tb-task ${task.completed ? "is-completed" : ""} ${subtaskCls}`.trim(),
       attr: {
         role: "listitem",
         tabindex: "0",
@@ -1367,9 +1370,12 @@ export class TimeburnView extends ItemView {
         "data-file": task.filePath,
         "data-line": String(task.lineIndex),
         "data-horizon": sourceKind,
-        "aria-label": `${task.text}${task.completed ? ", completed" : ""}. Press Space to toggle, Enter to edit.`,
       },
     });
+
+    if (clampedDepth > 0) {
+      row.setCssProps({ "--tb-depth": String(clampedDepth) });
+    }
 
     this.buildTaskCheckbox(row, task);
     const bodyWrap = this.buildTaskBody(row, task, renderComp);
@@ -1390,8 +1396,12 @@ export class TimeburnView extends ItemView {
         role: "checkbox",
         tabindex: "-1",
         "aria-checked": String(task.completed),
-        "aria-label": task.completed ? `Mark "${task.text}" incomplete` : `Mark "${task.text}" complete`,
       },
+    });
+
+    checkBtn.createSpan({
+      cls: SR_ONLY_CLASS,
+      text: task.completed ? `Mark "${task.text}" incomplete` : `Mark "${task.text}" complete`,
     });
 
     if (task.completed) {
@@ -1428,7 +1438,6 @@ export class TimeburnView extends ItemView {
           attr: {
             type: "button",
             "aria-pressed": String(isActive),
-            "aria-label": `Filter by ${tag}`,
           },
         });
 
@@ -1466,11 +1475,10 @@ export class TimeburnView extends ItemView {
         cls: "tb-icon-btn tb-task-action-btn",
         attr: {
           type: "button",
-          title: "Move to today",
-          "aria-label": `Move "${task.text}" to today`,
         },
       });
 
+      moveBtn.createSpan({ cls: SR_ONLY_CLASS, text: `Move "${task.text}" to today` });
       setIcon(moveBtn, "arrow-down");
       moveBtn.addEventListener("click", (evt) => {
         evt.stopPropagation();
@@ -1486,21 +1494,20 @@ export class TimeburnView extends ItemView {
       cls: "tb-icon-btn tb-task-action-btn",
       attr: {
         type: "button",
-        title: "Task options (M)",
-        "aria-label": `Options for "${task.text}"`,
         "aria-haspopup": "menu",
       },
     });
 
+    menuBtn.createSpan({ cls: SR_ONLY_CLASS, text: `Options for "${task.text}"` });
     setIcon(menuBtn, "more-horizontal");
     menuBtn.addEventListener("click", (evt) => {
       evt.stopPropagation();
-      this.openTaskMenu(evt, task, sourceSection, bodyWrap);
+      this.openTaskMenu(evt, row, task, sourceSection, bodyWrap);
     });
 
     row.addEventListener("contextmenu", (evt) => {
       evt.preventDefault();
-      this.openTaskMenu(evt, task, sourceSection, bodyWrap);
+      this.openTaskMenu(evt, row, task, sourceSection, bodyWrap);
     });
   }
 
@@ -1604,6 +1611,19 @@ export class TimeburnView extends ItemView {
         evt.stopPropagation();
         this.openTaskMenuAtElement(row, task, sourceSection, bodyWrap);
       }
+
+      return;
+    }
+
+    const isPrimaryOnly = (evt.metaKey || evt.ctrlKey) && !evt.altKey && !evt.shiftKey;
+
+    if (isPrimaryOnly && (evt.key === "]" || evt.key === "[")) {
+      evt.preventDefault();
+      evt.stopPropagation();
+
+      const delta: 1 | -1 = evt.key === "]" ? 1 : -1;
+      this.pendingFocus = { type: "task", filePath: task.filePath, lineIndex: task.lineIndex };
+      void this.plugin.store.indentTask(task.filePath, task.lineIndex, delta);
 
       return;
     }
@@ -1858,7 +1878,99 @@ export class TimeburnView extends ItemView {
     input.setSelectionRange(input.value.length, input.value.length);
   }
 
-  private createTaskMenu(task: TimeburnTask, sourceSection: SectionTarget | undefined, bodyWrap: HTMLElement): Menu {
+  private startInlineSubtaskAdd(parentRow: HTMLElement, parentTask: TimeburnTask): void {
+    const existingInput = parentRow.parentElement?.querySelector<HTMLInputElement>(".tb-subtask-add-input");
+
+    if (existingInput !== null && existingInput !== undefined) {
+      existingInput.focus();
+
+      return;
+    }
+
+    const nextDepth = Math.min(parentTask.depth + 1, 4);
+    const draftRow = createDiv({ cls: "tb-task is-subtask tb-subtask-draft" });
+    draftRow.setCssProps({ "--tb-depth": String(nextDepth) });
+    draftRow.createDiv({ cls: "tb-ghost-checkbox", attr: { "aria-hidden": "true" } });
+
+    const input = draftRow.createEl("input", {
+      cls: "tb-inline-edit tb-subtask-add-input",
+      type: "text",
+      attr: {
+        placeholder: "Add subtask…",
+        enterkeyhint: "done",
+        autocomplete: "off",
+        "data-1p-ignore": "true",
+        "data-lpignore": "true",
+      },
+    });
+
+    parentRow.after(draftRow);
+
+    let finished = false;
+    let composingEndedRecently = false;
+
+    input.addEventListener("compositionend", () => {
+      composingEndedRecently = true;
+      window.setTimeout(() => {
+        composingEndedRecently = false;
+      }, 10);
+    });
+
+    const cancel = () => {
+      if (finished) return;
+
+      finished = true;
+      draftRow.remove();
+      parentRow.focus();
+    };
+
+    const commit = async () => {
+      if (finished) return;
+
+      finished = true;
+      const value = input.value.trim();
+      draftRow.remove();
+
+      if (value.length === 0) {
+        parentRow.focus();
+
+        return;
+      }
+
+      const insertedLine = await this.plugin.store.addSubtask(parentTask.filePath, parentTask.lineIndex, value);
+
+      if (insertedLine !== null) {
+        this.pendingFocus = { type: "task", filePath: parentTask.filePath, lineIndex: insertedLine };
+        this.announce(`Added subtask: ${value}`);
+      }
+    };
+
+    input.addEventListener("keydown", (evt) => {
+      if (isImeComposing(evt) || composingEndedRecently) return;
+
+      if (evt.key === "Enter") {
+        evt.preventDefault();
+        evt.stopPropagation();
+        void commit();
+      } else if (evt.key === "Escape") {
+        evt.preventDefault();
+        evt.stopPropagation();
+        cancel();
+      }
+    });
+    input.addEventListener("blur", () => {
+      void commit();
+    });
+
+    input.focus();
+  }
+
+  private createTaskMenu(
+    row: HTMLElement,
+    task: TimeburnTask,
+    sourceSection: SectionTarget | undefined,
+    bodyWrap: HTMLElement,
+  ): Menu {
     const now = new Date();
     const { store } = this.plugin;
     const menu = new Menu();
@@ -1871,6 +1983,37 @@ export class TimeburnView extends ItemView {
           this.startInlineEdit(bodyWrap, task);
         }),
     );
+
+    menu.addItem((item) =>
+      item
+        .setTitle("Add subtask")
+        .setIcon("corner-down-right")
+        .onClick(() => {
+          this.startInlineSubtaskAdd(row, task);
+        }),
+    );
+
+    menu.addItem((item) =>
+      item
+        .setTitle("Indent")
+        .setIcon("indent-increase")
+        .onClick(() => {
+          this.pendingFocus = { type: "task", filePath: task.filePath, lineIndex: task.lineIndex };
+          void store.indentTask(task.filePath, task.lineIndex, 1);
+        }),
+    );
+
+    if (task.depth > 0) {
+      menu.addItem((item) =>
+        item
+          .setTitle("Outdent")
+          .setIcon("indent-decrease")
+          .onClick(() => {
+            this.pendingFocus = { type: "task", filePath: task.filePath, lineIndex: task.lineIndex };
+            void store.indentTask(task.filePath, task.lineIndex, -1);
+          }),
+      );
+    }
 
     menu.addSeparator();
 
@@ -1950,11 +2093,12 @@ export class TimeburnView extends ItemView {
 
   private openTaskMenu(
     evt: MouseEvent,
+    row: HTMLElement,
     task: TimeburnTask,
     sourceSection: SectionTarget | undefined,
     bodyWrap: HTMLElement,
   ): void {
-    this.createTaskMenu(task, sourceSection, bodyWrap).showAtMouseEvent(evt);
+    this.createTaskMenu(row, task, sourceSection, bodyWrap).showAtMouseEvent(evt);
   }
 
   private openTaskMenuAtElement(
@@ -1964,7 +2108,7 @@ export class TimeburnView extends ItemView {
     bodyWrap: HTMLElement,
   ): void {
     const rect = el.getBoundingClientRect();
-    this.createTaskMenu(task, sourceSection, bodyWrap).showAtPosition({
+    this.createTaskMenu(el, task, sourceSection, bodyWrap).showAtPosition({
       x: Math.round(rect.left + Math.min(rect.width - 24, 160)),
       y: Math.round(rect.bottom + 4),
     });

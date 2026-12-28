@@ -3,6 +3,8 @@ import {
   appendTask,
   deleteTaskAtLine,
   extractTags,
+  indentTaskAtLine,
+  insertSubtaskAfterLine,
   moveTaskBetweenSectionsInFile,
   parseSectionNotes,
   parseTasks,
@@ -155,5 +157,36 @@ describe("markdown", () => {
 
     const deleted = deleteTaskAtLine(reordered, 2);
     expect(deleted.split("\n")).toEqual(["# Day", "- [ ] Third", "- [ ] Second"]);
+  });
+
+  test("test_nested_subtasks_parse_depth_and_support_indent_outdent_and_insert_when_indented", () => {
+    const md = [
+      "- [x] Parent A",
+      "  - [x] Child A1",
+      "- [ ] Parent B",
+      "\t- [ ] Child B1",
+      "\t\t- [ ] Grandchild B1a",
+      "- [ ] Parent C",
+    ].join("\n");
+
+    const parsed = parseTasks(md, "Daily/2026-12-29.md");
+    expect(parsed.map((t) => [t.text, t.depth])).toEqual([
+      ["Parent A", 0],
+      ["Child A1", 1],
+      ["Parent B", 0],
+      ["Child B1", 1],
+      ["Grandchild B1a", 2],
+      ["Parent C", 0],
+    ]);
+
+    const { content: withChild, insertedLineIndex } = insertSubtaskAfterLine(md, 0, "Child A2");
+    expect(insertedLineIndex).toBe(2);
+    expect(withChild.split("\n")[2]).toBe("  - [ ] Child A2");
+
+    const indented = indentTaskAtLine(withChild, 6, 1);
+    expect(indented.split("\n")[6]).toBe("\t- [ ] Parent C");
+
+    const outdented = indentTaskAtLine(indented, 6, -1);
+    expect(outdented.split("\n")[6]).toBe("- [ ] Parent C");
   });
 });

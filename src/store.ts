@@ -13,6 +13,8 @@ import {
 import {
   appendTask,
   deleteTaskAtLine,
+  indentTaskAtLine,
+  insertSubtaskAfterLine,
   insertTaskAtLine,
   moveTaskBetweenSectionsInFile,
   parseSectionNotes,
@@ -364,6 +366,34 @@ export class TimeburnStore {
     if (file === null) return;
 
     await this.app.vault.process(file, (content) => deleteTaskAtLine(content, lineIndex));
+  }
+
+  async indentTask(filePath: string, lineIndex: number, delta: 1 | -1): Promise<void> {
+    const file = this.getFile(filePath);
+
+    if (file === null) return;
+
+    await this.app.vault.process(file, (content) => indentTaskAtLine(content, lineIndex, delta));
+  }
+
+  async addSubtask(filePath: string, parentLineIndex: number, text: string): Promise<number | null> {
+    const trimmed = text.trim();
+
+    if (trimmed.length === 0) return null;
+
+    const file = this.getFile(filePath);
+
+    if (file === null) return null;
+
+    let insertedLine: number | null = null;
+    await this.app.vault.process(file, (content) => {
+      const result = insertSubtaskAfterLine(content, parentLineIndex, trimmed);
+      insertedLine = result.insertedLineIndex;
+
+      return result.content;
+    });
+
+    return insertedLine;
   }
 
   async reorderTask(filePath: string, fromLineIndex: number, targetLineIndex: number): Promise<void> {

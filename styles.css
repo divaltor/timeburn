@@ -653,6 +653,35 @@
   transition: opacity 140ms var(--tb-ease-out);
 }
 
+.tb-task.is-subtask {
+  padding-top: 5px;
+  padding-bottom: 5px;
+  padding-left: calc(var(--tb-row-x) + var(--tb-depth, 1) * 22px);
+}
+
+.tb-task.is-subtask::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--tb-row-x) + (var(--tb-depth, 1) - 1) * 22px + 7.5px);
+  width: 1px;
+  background-color: var(--indentation-guide-color, var(--background-modifier-border));
+  pointer-events: none;
+}
+
+.workspace-leaf-content .tb-view-root .tb-task.is-subtask button.tb-checkbox {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+}
+
+.tb-task.is-subtask .tb-ghost-checkbox {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .tb-task:hover {
     background-color: var(--background-modifier-hover);

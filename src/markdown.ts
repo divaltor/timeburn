@@ -273,6 +273,16 @@ function parseTaskMatch(line: string): {
   };
 }
 
+function indentVisualWidth(indent: string): number {
+  let width = 0;
+
+  for (const ch of indent) {
+    width += ch === "\t" ? 4 : 1;
+  }
+
+  return width;
+}
+
 export function parseTasks(content: string, filePath: string, sectionSpec?: SectionSpec): TimeburnTask[] {
   const lines = content.split(/\r?\n/u);
   const range = findSectionRange(lines, sectionSpec);
@@ -280,12 +290,23 @@ export function parseTasks(content: string, filePath: string, sectionSpec?: Sect
   if (!range.found) return [];
 
   const tasks: TimeburnTask[] = [];
+  const indentStack: number[] = [];
+
   iterateLinesWithFences(lines, range.startLine, range.endLine, (line, i, inFence) => {
     if (inFence) return;
 
     const parsed = parseTaskMatch(line);
 
     if (parsed !== null) {
+      const width = indentVisualWidth(parsed.indent);
+
+      while (indentStack.length > 0 && (indentStack.at(-1) ?? 0) >= width) {
+        indentStack.pop();
+      }
+
+      const depth = indentStack.length;
+      indentStack.push(width);
+
       tasks.push({
         id: `${filePath}:${i}`,
         filePath,
@@ -293,6 +314,7 @@ export function parseTasks(content: string, filePath: string, sectionSpec?: Sect
         completed: parsed.completed,
         text: parsed.text,
         indent: parsed.indent,
+        depth,
         bullet: parsed.bullet,
         tags: extractTags(parsed.text),
       });
@@ -374,6 +396,78 @@ export function deleteTaskAtLine(content: string, lineIndex: number): string {
   lines.splice(lineIndex, 1);
 
   return lines.join(eol);
+}
+
+export function indentTaskAtLine(content: string, lineIndex: number, delta: 1 | -1): string {
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  const lines = content.split(/\r?\n/u);
+
+  if (lineIndex < 0 || lineIndex >= lines.length) return content;
+
+  const parsed = parseTaskMatch(lines[lineIndex]);
+
+  if (parsed === null) return content;
+
+  let nextIndent = parsed.indent;
+
+  if (delta === 1) {
+    const unit = parsed.indent.includes(" ") && !parsed.indent.includes("\t") ? "  " : "\t";
+    nextIndent = `${parsed.indent}${unit}`;
+  } else if (nextIndent.endsWith("\t")) {
+    nextIndent = nextIndent.slice(0, -1);
+  } else if (nextIndent.endsWith("  ")) {
+    nextIndent = nextIndent.slice(0, -2);
+  } else if (nextIndent.length > 0) {
+    nextIndent = nextIndent.slice(0, -1);
+  }
+
+  lines[lineIndex] = formatTaskLine(parsed.text, parsed.completed, nextIndent, parsed.bullet);
+
+  return lines.join(eol);
+}
+
+export function insertSubtaskAfterLine(
+  content: string,
+  parentLineIndex: number,
+  text: string,
+  completed = false,
+): { content: string; insertedLineIndex: number } {
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  const lines = content.split(/\r?\n/u);
+
+  if (parentLineIndex < 0 || parentLineIndex >= lines.length) {
+    return { content, insertedLineIndex: parentLineIndex };
+  }
+
+  const parent = parseTaskMatch(lines[parentLineIndex]);
+
+  if (parent === null) {
+    return { content, insertedLineIndex: parentLineIndex };
+  }
+
+  const parentWidth = indentVisualWidth(parent.indent);
+  let insertAt = parentLineIndex + 1;
+  let childIndent = `${parent.indent}${parent.indent.includes(" ") && !parent.indent.includes("\t") ? "  " : "\t"}`;
+  let sawDirectChild = false;
+
+  while (insertAt < lines.length) {
+    const candidate = parseTaskMatch(lines[insertAt]);
+
+    if (candidate === null || indentVisualWidth(candidate.indent) <= parentWidth) {
+      break;
+    }
+
+    if (!sawDirectChild) {
+      childIndent = candidate.indent;
+      sawDirectChild = true;
+    }
+
+    insertAt += 1;
+  }
+
+  lines.splice(insertAt, 0, formatTaskLine(text, completed, childIndent, parent.bullet));
+
+  return { content: lines.join(eol), insertedLineIndex: insertAt };
 }
 
 function findInsertionPointForNewSection(lines: string[], insertBeforeHeading?: string): number {

@@ -36,6 +36,8 @@ export interface TimeburnTask {
   text: string;
   /** Leading indentation (preserved on edits) */
   indent: string;
+  /** Nesting level derived from indentation (0 = top-level, 1+ = subtask) */
+  depth: number;
   /** Bullet marker (-, *, +) */
   bullet: string;
   /** Extracted Obsidian tags (including leading `#`) */
