@@ -357,7 +357,12 @@
 
 .tb-progress-track {
   flex: 1;
-  height: 3px;
+  min-width: 0;
+}
+
+/* Continuous single-line timeline (Lifetime) */
+.tb-progress-track.tb-timeline--continuous {
+  height: 3.5px;
   border-radius: 999px;
   background-color: var(--background-modifier-border);
   overflow: hidden;
@@ -370,7 +375,88 @@
   background-color: var(--text-normal);
   opacity: 0.85;
   transform-origin: left center;
+  transform: scaleX(var(--tb-fill, 0));
   transition: transform 240ms var(--tb-ease-out);
+}
+
+/* Segmented timeline (Today = 4×6h quarters, Week = 7 Mon–Sun days) */
+.tb-progress-track.tb-timeline--segments {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 3.5px;
+}
+
+.tb-timeline-seg {
+  flex: 1;
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--background-modifier-border);
+  overflow: hidden;
+}
+
+.tb-timeline-seg-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--text-normal);
+  opacity: 0.85;
+  transform-origin: left center;
+  transform: scaleX(var(--tb-fill, 0));
+  transition: transform 240ms var(--tb-ease-out);
+}
+
+.tb-timeline-seg.is-past .tb-timeline-seg-fill {
+  opacity: 0.72;
+}
+
+.tb-timeline-seg.is-current .tb-timeline-seg-fill {
+  opacity: 0.95;
+}
+
+/* Timestripe bar + remaining dots timeline (Month = days, Year = months) */
+.tb-progress-track.tb-timeline--bar-dots {
+  display: flex;
+  align-items: center;
+  height: 5px;
+}
+
+.tb-timeline-bar {
+  flex: var(--tb-flex, 0) 1 0%;
+  min-width: 3px;
+  height: 3.5px;
+  border-radius: 999px;
+  background-color: var(--text-normal);
+  opacity: 0.85;
+}
+
+.tb-timeline-gap {
+  flex: var(--tb-flex, 0) 1 0%;
+  height: 1px;
+}
+
+.tb-timeline-dot-slot {
+  flex: 1 1 0%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.tb-timeline-dot {
+  border-radius: 999px;
+  background-color: var(--text-faint);
+  opacity: 0.85;
+}
+
+.tb-timeline--bar-dots.is-dots-sm .tb-timeline-dot {
+  width: 2.5px;
+  height: 2.5px;
+}
+
+.tb-timeline--bar-dots.is-dots-md .tb-timeline-dot {
+  width: 3.5px;
+  height: 3.5px;
 }
 
 .tb-progress-indicator {
@@ -466,32 +552,6 @@
   opacity: 0.85;
   font-weight: 500;
   overflow-wrap: anywhere;
-}
-
-.workspace-leaf-content .tb-view-root button.tb-col-reset-btn {
-  cursor: pointer;
-  flex-shrink: 0;
-  padding: 3px 8px;
-  height: 22px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1;
-  color: var(--text-accent);
-  background-color: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
-  transition:
-    background-color 140ms var(--tb-ease-out),
-    transform 140ms var(--tb-ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .workspace-leaf-content .tb-view-root button.tb-col-reset-btn:hover {
-    background-color: color-mix(in srgb, var(--interactive-accent) 22%, transparent);
-  }
-}
-
-.workspace-leaf-content .tb-view-root button.tb-col-reset-btn:active {
-  transform: scale(0.97);
 }
 
 /* ── Scrollable Body ─────────────────────────────────────────────────────── */
@@ -900,11 +960,11 @@
 /* ── Sticky Column Footer ────────────────────────────────────────────────── */
 
 .tb-col-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px var(--tb-col-x) 18px;
+  display: grid;
+  grid-template-columns: 15% 1fr 15%;
+  align-items: stretch;
+  gap: 4px;
+  padding: 10px calc(var(--tb-col-x) - 8px) 16px;
   margin-top: auto;
   flex-shrink: 0;
   background-color: var(--background-primary);
@@ -912,16 +972,16 @@
 
 .workspace-leaf-content .tb-view-root button.tb-footer-main {
   cursor: pointer;
-  text-align: left;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   gap: 2px;
-  padding: 6px 10px;
-  margin: -6px -10px;
-  border-radius: var(--radius-m);
+  padding: 8px 10px;
+  min-height: 46px;
   min-width: 0;
+  border-radius: var(--radius-m);
   background-color: transparent;
   box-shadow: none;
   border: none;
@@ -930,9 +990,8 @@
     transform 140ms var(--tb-ease-out);
 }
 
-.workspace-leaf-content .tb-view-root button.tb-footer-main--next {
-  text-align: right;
-  align-items: flex-end;
+.workspace-leaf-content .tb-view-root button.tb-footer-main--full {
+  grid-column: 1 / -1;
 }
 
 .workspace-leaf-content .tb-view-root button.tb-footer-main:active {
@@ -946,7 +1005,7 @@
 
   .workspace-leaf-content .tb-view-root button.tb-footer-main:hover .tb-footer-arrow {
     color: var(--text-normal);
-    transform: translateX(3px);
+    transform: translate(1.5px, -1.5px);
   }
 
   .workspace-leaf-content .tb-view-root button.tb-footer-main:hover .tb-footer-subtitle {
@@ -957,15 +1016,21 @@
 .tb-footer-title-row {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
 }
 
 .tb-footer-title {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text-normal);
   line-height: 1.25;
   overflow-wrap: anywhere;
+  transition: color 140ms var(--tb-ease-out);
+}
+
+.workspace-leaf-content .tb-view-root button.tb-footer-main.is-reset .tb-footer-title {
+  color: var(--text-accent);
 }
 
 .tb-footer-arrow {
@@ -992,12 +1057,30 @@
   transition: color 140ms var(--tb-ease-out);
 }
 
-/* Fixed-position previous-period button on left: always subtly visible, never shifts. */
+/* Symmetric 15% left/right step arrows matching the flat borderless footer style. */
 .workspace-leaf-content .tb-view-root button.tb-footer-step {
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  opacity: 0.45;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  width: 100%;
+  padding: 0;
+  border-radius: var(--radius-m);
+  background-color: transparent;
+  box-shadow: none;
+  border: none;
+  color: var(--text-muted);
+  opacity: 0.5;
+  transition:
+    opacity 140ms var(--tb-ease-out),
+    color 140ms var(--tb-ease-out),
+    background-color 140ms var(--tb-ease-out),
+    transform 140ms var(--tb-ease-out);
+}
+
+.workspace-leaf-content .tb-view-root button.tb-footer-step:active {
+  transform: scale(0.95);
 }
 
 .tb-column:hover .tb-footer-step,
@@ -1014,12 +1097,19 @@
     color: var(--text-normal);
   }
 
-  .workspace-leaf-content .tb-view-root button.tb-footer-step:hover svg {
-    transform: translateX(-1.5px);
+  .workspace-leaf-content .tb-view-root button.tb-footer-step--prev:hover svg {
+    transform: translateX(-2px);
+  }
+
+  .workspace-leaf-content .tb-view-root button.tb-footer-step--next:hover svg {
+    transform: translateX(2px);
   }
 }
 
 .tb-footer-step svg {
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
   transition: transform 150ms var(--tb-ease-out);
 }
 
@@ -1032,7 +1122,8 @@
     transform: none !important;
   }
 
-  .tb-progress-fill {
+  .tb-progress-fill,
+  .tb-timeline-seg-fill {
     transition: none;
   }
 }

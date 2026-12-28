@@ -1,6 +1,6 @@
 import { Component, ItemView, MarkdownRenderer, Menu, Notice, normalizePath, setIcon } from "obsidian";
 import type { TAbstractFile, WorkspaceLeaf } from "obsidian";
-import { createDefaultOffsets, normalizeFolderPath } from "./dates";
+import { createDefaultOffsets, formatIsoDate, getTimelineModel, normalizeFolderPath } from "./dates";
 import type TimeburnPlugin from "./main";
 import { sectionTargetsEqual, splitTrailingTags } from "./markdown";
 import type { TaskLocation } from "./store";
@@ -12,6 +12,7 @@ import type {
   NavigableHorizon,
   SectionTarget,
   TimeburnTask,
+  TimelineModel,
 } from "./types";
 
 export const VIEW_TYPE_TIMEBURN = "timeburn-view";
@@ -113,6 +114,9 @@ export class TimeburnView extends ItemView {
   private pendingRender = false;
   private isEditingInline = false;
   private liveRegionEl: HTMLElement | null = null;
+  private lastRenderedDayKey = "";
+  private lastLifetimeProgress = 0;
+  private readonly timelineTracks = new Map<HorizonKind, HTMLElement>();
   private readonly pendingFlushes = new Set<() => Promise<void>>();
 
   constructor(leaf: WorkspaceLeaf, plugin: TimeburnPlugin) {
@@ -189,10 +193,18 @@ export class TimeburnView extends ItemView {
 
     this.registerInterval(
       window.setInterval(() => {
-        if (!activeDocument.hidden) {
+        if (activeDocument.hidden) return;
+
+        const now = new Date();
+
+        if (this.lastRenderedDayKey !== formatIsoDate(now)) {
           this.scheduleRefresh();
+
+          return;
         }
-      }, 5 * 60_000),
+
+        this.updateTimelinesInPlace(now);
+      }, 60_000),
     );
 
     this.registerDomEvent(activeDocument, "visibilitychange", () => {
@@ -649,6 +661,9 @@ export class TimeburnView extends ItemView {
     const lifetimeProgress =
       lifetimeTasks.length > 0 ? lifetimeTasks.filter((t) => t.completed).length / lifetimeTasks.length : 0;
 
+    this.lastLifetimeProgress = lifetimeProgress;
+    this.lastRenderedDayKey = formatIsoDate(now);
+
     const snapshots: ColumnSnapshot[] = activeKinds.map((kind) => ({
       meta:
         kind === "lifetime"
@@ -686,6 +701,7 @@ export class TimeburnView extends ItemView {
     const renderComp = new Component();
     this.renderComponent = renderComp;
     this.addChild(renderComp);
+    this.timelineTracks.clear();
 
     const fragment = createFragment();
     const shell = createDiv({ cls: "tb-shell" });
@@ -1125,8 +1141,71 @@ export class TimeburnView extends ItemView {
     }
   }
 
+  private updateTimelinesInPlace(now: Date): void {
+    const { settings } = this.plugin;
+
+    for (const [kind, track] of this.timelineTracks) {
+      const offset = kind === "lifetime" ? 0 : this.offsets[kind];
+      const timeline = getTimelineModel(kind, now, offset, settings, this.lastLifetimeProgress);
+      this.renderTimelineTrack(track, timeline);
+    }
+  }
+
+  private renderTimelineTrack(track: HTMLElement, timeline: TimelineModel): void {
+    const percent = Math.round(timeline.progress * 100);
+    track.setAttr("aria-valuenow", String(percent));
+    track.empty();
+    track.removeClasses([
+      "tb-timeline--segments",
+      "tb-timeline--bar-dots",
+      "tb-timeline--continuous",
+      "is-dots-sm",
+      "is-dots-md",
+    ]);
+
+    if (timeline.variant === "segments") {
+      track.addClass("tb-timeline--segments");
+
+      for (const segment of timeline.segments) {
+        const segEl = track.createDiv({
+          cls: `tb-timeline-seg is-${segment.state}`,
+          attr: { title: segment.label },
+        });
+
+        const fillEl = segEl.createDiv({ cls: "tb-timeline-seg-fill" });
+        fillEl.setCssProps({ "--tb-fill": String(segment.fill) });
+      }
+
+      return;
+    }
+
+    if (timeline.variant === "bar-dots") {
+      track.addClass("tb-timeline--bar-dots", `is-dots-${timeline.dotSize}`);
+
+      if (timeline.elapsedUnits > 0) {
+        const barEl = track.createDiv({ cls: "tb-timeline-bar" });
+        barEl.setCssProps({ "--tb-flex": String(timeline.elapsedUnits) });
+      }
+
+      if (timeline.currentGapUnits > 0) {
+        const gapEl = track.createDiv({ cls: "tb-timeline-gap" });
+        gapEl.setCssProps({ "--tb-flex": String(timeline.currentGapUnits) });
+      }
+
+      for (let i = 0; i < timeline.remainingDots; i++) {
+        const slot = track.createDiv({ cls: "tb-timeline-dot-slot" });
+        slot.createSpan({ cls: "tb-timeline-dot" });
+      }
+
+      return;
+    }
+
+    track.addClass("tb-timeline--continuous");
+    const fill = track.createDiv({ cls: "tb-progress-fill" });
+    fill.setCssProps({ "--tb-fill": String(timeline.progress) });
+  }
+
   private buildProgressStripe(col: HTMLElement, meta: HorizonColumnMeta, allTasks: TimeburnTask[]): void {
-    const percent = Math.round(meta.progress * 100);
     const row = col.createDiv({ cls: "tb-progress-row" });
 
     const track = row.createDiv({
@@ -1135,14 +1214,12 @@ export class TimeburnView extends ItemView {
         role: "progressbar",
         "aria-valuemin": "0",
         "aria-valuemax": "100",
-        "aria-valuenow": String(percent),
+        "aria-valuenow": String(Math.round(meta.progress * 100)),
       },
     });
 
-    const fill = track.createDiv({ cls: "tb-progress-fill" });
-    fill.setCssProps({
-      transform: `scaleX(${Math.max(0, Math.min(1, meta.progress))})`,
-    });
+    this.renderTimelineTrack(track, meta.timeline);
+    this.timelineTracks.set(meta.kind, track);
 
     const remaining = allTasks.filter((t) => !t.completed).length;
     const completed = allTasks.length - remaining;
@@ -1199,27 +1276,6 @@ export class TimeburnView extends ItemView {
         metaBlock.createSpan({ cls: "tb-col-note-sep", text: "·" });
         metaBlock.createSpan({ cls: "tb-col-note-title", text: meta.noteTitle });
       }
-    }
-
-    if (meta.kind !== "lifetime" && meta.offset !== 0) {
-      const navKind: NavigableHorizon = meta.kind;
-      const currentLabel = navKind === "day" ? "Today" : "Current";
-
-      const resetBtn = header.createEl("button", {
-        cls: "tb-col-reset-btn",
-        text: currentLabel,
-        attr: {
-          type: "button",
-          title: `Return ${meta.kind} column to ${currentLabel.toLowerCase()}`,
-          "data-control-id": `reset-${meta.kind}`,
-        },
-      });
-
-      resetBtn.addEventListener("click", () => {
-        this.offsets[navKind] = 0;
-        this.announce(`Returned ${meta.kind} to ${currentLabel.toLowerCase()}`);
-        void this.refresh();
-      });
     }
 
     header.addEventListener("contextmenu", (evt) => {
@@ -2073,7 +2129,7 @@ export class TimeburnView extends ItemView {
 
     if (meta.kind === "lifetime") {
       const openBtn = footer.createEl("button", {
-        cls: "tb-footer-main",
+        cls: "tb-footer-main tb-footer-main--center tb-footer-main--full",
         attr: {
           type: "button",
           title: `Open ${meta.filePath}`,
@@ -2084,7 +2140,7 @@ export class TimeburnView extends ItemView {
       const titleRow = openBtn.createSpan({ cls: "tb-footer-title-row" });
       titleRow.createSpan({
         cls: "tb-footer-title",
-        text: meta.nextTitle ?? "Open note",
+        text: meta.footerTitle ?? "Open note",
       });
 
       const iconEl = titleRow.createSpan({
@@ -2094,8 +2150,8 @@ export class TimeburnView extends ItemView {
 
       setIcon(iconEl, "arrow-up-right");
 
-      if (meta.nextSubtitle !== undefined && meta.nextSubtitle.length > 0) {
-        openBtn.createSpan({ cls: "tb-footer-subtitle", text: meta.nextSubtitle });
+      if (meta.footerSubtitle !== undefined && meta.footerSubtitle.length > 0) {
+        openBtn.createSpan({ cls: "tb-footer-subtitle", text: meta.footerSubtitle });
       }
 
       openBtn.addEventListener("click", () => {
@@ -2107,11 +2163,17 @@ export class TimeburnView extends ItemView {
 
     const navKind: NavigableHorizon = meta.kind;
 
+    const prevHint =
+      meta.prevTitle !== undefined && meta.prevSubtitle !== undefined
+        ? `${meta.prevTitle}: ${meta.prevSubtitle} ([)`
+        : `Previous ${meta.kind} ([)`;
+
     const prevBtn = footer.createEl("button", {
-      cls: `tb-icon-btn tb-footer-step ${meta.offset === 0 ? "" : "is-shifted"}`,
+      cls: `tb-footer-step tb-footer-step--prev ${meta.offset === 0 ? "" : "is-shifted"}`,
       attr: {
         type: "button",
-        "aria-label": `Previous ${meta.kind} ([)`,
+        "aria-label": prevHint,
+        title: prevHint,
         "data-control-id": `prev-${meta.kind}`,
       },
     });
@@ -2124,30 +2186,59 @@ export class TimeburnView extends ItemView {
       void this.refresh();
     });
 
-    const nextBtn = footer.createEl("button", {
-      cls: "tb-footer-main tb-footer-main--next",
+    const isOffset = meta.offset !== 0;
+    const centerTitle = meta.footerTitle ?? meta.title;
+
+    const centerTooltip = isOffset
+      ? `Return ${meta.kind} column to ${centerTitle.toLowerCase()}`
+      : `Open ${meta.filePath}`;
+
+    const centerBtn = footer.createEl("button", {
+      cls: `tb-footer-main tb-footer-main--center ${isOffset ? "is-reset" : ""}`,
       attr: {
         type: "button",
-        title: `Go to ${meta.nextTitle} (])`,
+        title: centerTooltip,
+        "data-control-id": `footer-${meta.kind}`,
+      },
+    });
+
+    centerBtn.createSpan({ cls: "tb-footer-title", text: centerTitle });
+
+    if (meta.footerSubtitle !== undefined && meta.footerSubtitle.length > 0) {
+      centerBtn.createSpan({ cls: "tb-footer-subtitle", text: meta.footerSubtitle });
+    }
+
+    centerBtn.addEventListener("click", () => {
+      if (isOffset) {
+        this.offsets[navKind] = 0;
+        this.pendingFocus = { type: "control", controlId: `footer-${meta.kind}` };
+        this.announce(`Returned ${meta.kind} to ${centerTitle.toLowerCase()}`);
+        void this.refresh();
+
+        return;
+      }
+
+      void this.plugin.store.openNote(meta.filePath, true, meta.anchorDate);
+    });
+
+    const nextHint =
+      meta.nextTitle !== undefined && meta.nextSubtitle !== undefined
+        ? `${meta.nextTitle}: ${meta.nextSubtitle} (])`
+        : `Next ${meta.kind} (])`;
+
+    const nextBtn = footer.createEl("button", {
+      cls: "tb-footer-step tb-footer-step--next",
+      attr: {
+        type: "button",
+        "aria-label": nextHint,
+        title: nextHint,
         "data-control-id": `next-${meta.kind}`,
       },
     });
 
-    const titleRow = nextBtn.createSpan({ cls: "tb-footer-title-row" });
-    titleRow.createSpan({ cls: "tb-footer-title", text: meta.nextTitle ?? "Next" });
-
-    const arrowEl = titleRow.createSpan({
-      cls: "tb-footer-arrow",
-      attr: { "aria-hidden": "true" },
-    });
-
-    setIcon(arrowEl, "arrow-right");
-
-    if (meta.nextSubtitle !== undefined && meta.nextSubtitle.length > 0) {
-      nextBtn.createSpan({ cls: "tb-footer-subtitle", text: meta.nextSubtitle });
-    }
-
-    nextBtn.addEventListener("click", () => {
+    setIcon(nextBtn, "arrow-right");
+    nextBtn.addEventListener("click", (evt) => {
+      evt.stopPropagation();
       this.offsets[navKind] += 1;
       this.pendingFocus = { type: "control", controlId: `next-${meta.kind}` };
       void this.refresh();

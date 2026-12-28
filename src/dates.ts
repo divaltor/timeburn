@@ -5,11 +5,20 @@ import type {
   NavigableHorizon,
   SectionTarget,
   TimeburnSettings,
+  TimelineModel,
+  TimelineSegment,
 } from "./types";
 
 const MS_PER_DAY = 86_400_000;
 
 const WEEKDAY_NAMES_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+
+const DAY_QUARTER_LABELS = [
+  "Night · 00:00–06:00",
+  "Morning · 06:00–12:00",
+  "Afternoon · 12:00–18:00",
+  "Evening · 18:00–24:00",
+] as const;
 
 export function createDefaultOffsets(): HorizonOffsets {
   return { day: 0, week: 0, month: 0, year: 0 };
@@ -271,8 +280,27 @@ function formatDaySubtitle(date: Date, includeYear: boolean, locale?: string): s
   }).format(date);
 }
 
+function formatShortMonthDay(date: Date, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+  }).format(date);
+}
+
+function formatWeekDateRange(date: Date, locale?: string): string {
+  const days = getIsoWeekDates(date);
+  const [start] = days;
+  const end = days.at(-1) ?? start;
+
+  return `${formatShortMonthDay(start, locale)} – ${formatShortMonthDay(end, locale)}`;
+}
+
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
+}
+
+function getDayFraction(now: Date): number {
+  return (now.getHours() * 60 + now.getMinutes()) / 1440;
 }
 
 export function getHorizonProgress(
@@ -284,7 +312,12 @@ export function getHorizonProgress(
 ): number {
   if (kind === "lifetime") {
     if (settings.birthYear !== null && settings.lifespanYears > 0) {
-      const age = now.getFullYear() - settings.birthYear + getDayOfYear(now) / getDaysInYear(now.getFullYear());
+      const dayFraction = getDayFraction(now);
+
+      const age =
+        now.getFullYear() -
+        settings.birthYear +
+        (getDayOfYear(now) - 1 + dayFraction) / getDaysInYear(now.getFullYear());
 
       return clamp01(age / settings.lifespanYears);
     }
@@ -296,21 +329,21 @@ export function getHorizonProgress(
 
   if (offset > 0) return 0;
 
+  const dayFraction = getDayFraction(now);
+
   switch (kind) {
     case "day": {
-      return clamp01((now.getHours() * 60 + now.getMinutes()) / 1440);
+      return clamp01(dayFraction);
     }
 
     case "week": {
       const { dayOfWeek } = getIsoWeekInfo(now);
-      const dayFraction = (now.getHours() * 60 + now.getMinutes()) / 1440;
 
       return clamp01((dayOfWeek - 1 + dayFraction) / 7);
     }
 
     case "month": {
       const days = getDaysInMonth(now.getFullYear(), now.getMonth());
-      const dayFraction = (now.getHours() * 60 + now.getMinutes()) / 1440;
 
       return clamp01((now.getDate() - 1 + dayFraction) / days);
     }
@@ -319,7 +352,7 @@ export function getHorizonProgress(
       const dayOfYear = getDayOfYear(now);
       const totalDays = getDaysInYear(now.getFullYear());
 
-      return clamp01(dayOfYear / totalDays);
+      return clamp01((dayOfYear - 1 + dayFraction) / totalDays);
     }
 
     default: {
@@ -328,15 +361,154 @@ export function getHorizonProgress(
   }
 }
 
+function buildUniformSegments(
+  labels: readonly string[],
+  offset: number,
+  currentIndex: number,
+  currentFill: number,
+): TimelineSegment[] {
+  return labels.map((label, index) => {
+    if (offset < 0 || (offset === 0 && index < currentIndex)) {
+      return { fill: 1, state: "past", label };
+    }
+
+    if (offset === 0 && index === currentIndex) {
+      return { fill: clamp01(currentFill), state: "current", label };
+    }
+
+    return { fill: 0, state: "future", label };
+  });
+}
+
+export function getTimelineModel(
+  kind: HorizonKind,
+  now: Date,
+  offset: number,
+  settings: TimeburnSettings,
+  lifetimeTaskProgress = 0,
+): TimelineModel {
+  const progress = getHorizonProgress(kind, now, offset, settings, lifetimeTaskProgress);
+
+  if (kind === "day") {
+    const minutes = now.getHours() * 60 + now.getMinutes();
+    const quarterIndex = Math.min(3, Math.floor(minutes / 360));
+    const quarterFill = (minutes - quarterIndex * 360) / 360;
+
+    return {
+      variant: "segments",
+      progress,
+      segments: buildUniformSegments(DAY_QUARTER_LABELS, offset, quarterIndex, quarterFill),
+    };
+  }
+
+  if (kind === "week") {
+    const dayIndex = getIsoWeekInfo(now).dayOfWeek - 1;
+
+    return {
+      variant: "segments",
+      progress,
+      segments: buildUniformSegments(WEEKDAY_NAMES_EN, offset, dayIndex, getDayFraction(now)),
+    };
+  }
+
+  if (kind === "month") {
+    const target = getTargetDate("month", now, offset);
+    const totalUnits = getDaysInMonth(target.getFullYear(), target.getMonth());
+
+    if (offset < 0) {
+      return {
+        variant: "bar-dots",
+        progress,
+        totalUnits,
+        elapsedUnits: totalUnits,
+        currentGapUnits: 0,
+        remainingDots: 0,
+        dotSize: "sm",
+      };
+    }
+
+    if (offset > 0) {
+      return {
+        variant: "bar-dots",
+        progress,
+        totalUnits,
+        elapsedUnits: 0,
+        currentGapUnits: 0,
+        remainingDots: totalUnits,
+        dotSize: "sm",
+      };
+    }
+
+    const dayFraction = getDayFraction(now);
+    const currentDay = now.getDate();
+
+    return {
+      variant: "bar-dots",
+      progress,
+      totalUnits,
+      elapsedUnits: currentDay - 1 + dayFraction,
+      currentGapUnits: 1 - dayFraction,
+      remainingDots: Math.max(0, totalUnits - currentDay),
+      dotSize: "sm",
+    };
+  }
+
+  if (kind === "year") {
+    if (offset < 0) {
+      return {
+        variant: "bar-dots",
+        progress,
+        totalUnits: 12,
+        elapsedUnits: 12,
+        currentGapUnits: 0,
+        remainingDots: 0,
+        dotSize: "md",
+      };
+    }
+
+    if (offset > 0) {
+      return {
+        variant: "bar-dots",
+        progress,
+        totalUnits: 12,
+        elapsedUnits: 0,
+        currentGapUnits: 0,
+        remainingDots: 12,
+        dotSize: "md",
+      };
+    }
+
+    const monthIndex = now.getMonth();
+    const daysInMonth = getDaysInMonth(now.getFullYear(), monthIndex);
+    const monthFraction = clamp01((now.getDate() - 1 + getDayFraction(now)) / daysInMonth);
+
+    return {
+      variant: "bar-dots",
+      progress,
+      totalUnits: 12,
+      elapsedUnits: monthIndex + monthFraction,
+      currentGapUnits: 1 - monthFraction,
+      remainingDots: Math.max(0, 11 - monthIndex),
+      dotSize: "md",
+    };
+  }
+
+  return {
+    variant: "continuous",
+    progress,
+  };
+}
+
 function getDayMeta(
   now: Date,
   offset: number,
   filePath: string,
-  progress: number,
+  timeline: TimelineModel,
   defaultSection: SectionTarget | undefined,
   locale?: string,
 ): HorizonColumnMeta {
   const target = getTargetDate("day", now, offset);
+  const prev = getTargetDate("day", now, offset - 1);
   const next = getTargetDate("day", now, offset + 1);
   const sameYear = target.getFullYear() === now.getFullYear();
 
@@ -346,10 +518,17 @@ function getDayMeta(
   else if (offset === 1) title = "Tomorrow";
   else if (offset === -1) title = "Yesterday";
 
+  let prevTitle = formatWeekday(prev, locale);
+
+  if (offset === 0) prevTitle = "Yesterday";
+  else if (offset === 1) prevTitle = "Today";
+
   let nextTitle = formatWeekday(next, locale);
 
   if (offset === 0) nextTitle = "Tomorrow";
   else if (offset === -1) nextTitle = "Today";
+
+  const todaySubtitle = formatDaySubtitle(now, false, locale);
 
   return {
     kind: "day",
@@ -362,7 +541,12 @@ function getDayMeta(
     anchorDate: target,
     offset,
     isCurrent: offset === 0,
-    progress,
+    progress: timeline.progress,
+    timeline,
+    prevTitle,
+    prevSubtitle: formatDaySubtitle(prev, prev.getFullYear() !== now.getFullYear(), locale),
+    footerTitle: "Today",
+    footerSubtitle: todaySubtitle,
     nextTitle,
     nextSubtitle: formatDaySubtitle(next, next.getFullYear() !== now.getFullYear(), locale),
   };
@@ -372,17 +556,20 @@ function getWeekMeta(
   now: Date,
   offset: number,
   filePath: string,
-  progress: number,
+  timeline: TimelineModel,
   defaultSection: SectionTarget | undefined,
+  locale?: string,
 ): HorizonColumnMeta {
   const target = getTargetDate("week", now, offset);
+  const prev = getTargetDate("week", now, offset - 1);
   const next = getTargetDate("week", now, offset + 1);
   const info = getIsoWeekInfo(target);
+  const prevInfo = getIsoWeekInfo(prev);
   const nextInfo = getIsoWeekInfo(next);
   const currentInfo = getIsoWeekInfo(now);
 
   const yearSuffix = info.isoYear === currentInfo.isoYear ? "" : ` · ${info.isoYear}`;
-
+  const prevYearSuffix = prevInfo.isoYear === currentInfo.isoYear ? "" : ` · ${prevInfo.isoYear}`;
   const nextYearSuffix = nextInfo.isoYear === currentInfo.isoYear ? "" : ` · ${nextInfo.isoYear}`;
 
   return {
@@ -396,7 +583,13 @@ function getWeekMeta(
     anchorDate: target,
     offset,
     isCurrent: offset === 0,
-    progress,
+    progress: timeline.progress,
+    timeline,
+    prevTitle: "Previous week",
+    prevSubtitle: `${prevInfo.week} of ${prevInfo.weeksInYear}${prevYearSuffix}`,
+    footerTitle: offset === 0 ? `Week ${info.week}` : "This week",
+    footerSubtitle:
+      offset === 0 ? formatWeekDateRange(target, locale) : `${currentInfo.week} of ${currentInfo.weeksInYear}`,
     nextTitle: "Next week",
     nextSubtitle: `${nextInfo.week} of ${nextInfo.weeksInYear}${nextYearSuffix}`,
   };
@@ -406,15 +599,19 @@ function getMonthMeta(
   now: Date,
   offset: number,
   filePath: string,
-  progress: number,
+  timeline: TimelineModel,
   defaultSection: SectionTarget | undefined,
   locale?: string,
 ): HorizonColumnMeta {
   const target = getTargetDate("month", now, offset);
+  const prev = getTargetDate("month", now, offset - 1);
   const next = getTargetDate("month", now, offset + 1);
   const monthName = formatMonthName(target, locale);
+  const currentMonthName = formatMonthName(now, locale);
+  const prevMonthName = formatMonthName(prev, locale);
   const nextMonthName = formatMonthName(next, locale);
   const yearSuffix = target.getFullYear() === now.getFullYear() ? "" : ` ${target.getFullYear()}`;
+  const prevYearSuffix = prev.getFullYear() === now.getFullYear() ? "" : ` ${prev.getFullYear()}`;
   const nextYearSuffix = next.getFullYear() === now.getFullYear() ? "" : ` ${next.getFullYear()}`;
 
   return {
@@ -428,7 +625,12 @@ function getMonthMeta(
     anchorDate: target,
     offset,
     isCurrent: offset === 0,
-    progress,
+    progress: timeline.progress,
+    timeline,
+    prevTitle: "Previous month",
+    prevSubtitle: `${prevMonthName}${prevYearSuffix}`,
+    footerTitle: offset === 0 ? monthName : "This month",
+    footerSubtitle: offset === 0 ? String(target.getFullYear()) : currentMonthName,
     nextTitle: "Next month",
     nextSubtitle: `${nextMonthName}${nextYearSuffix}`,
   };
@@ -438,12 +640,13 @@ function getYearMeta(
   now: Date,
   offset: number,
   filePath: string,
-  progress: number,
+  timeline: TimelineModel,
   settings: TimeburnSettings,
   defaultSection: SectionTarget | undefined,
 ): HorizonColumnMeta {
   const target = getTargetDate("year", now, offset);
   const year = target.getFullYear();
+  const prevYear = year - 1;
   const nextYear = year + 1;
 
   const ageLabel = (y: number): string => {
@@ -464,7 +667,12 @@ function getYearMeta(
     anchorDate: target,
     offset,
     isCurrent: offset === 0,
-    progress,
+    progress: timeline.progress,
+    timeline,
+    prevTitle: "Previous year",
+    prevSubtitle: `${prevYear}${ageLabel(prevYear)}`,
+    footerTitle: offset === 0 ? String(year) : "This year",
+    footerSubtitle: offset === 0 ? "Open note" : String(now.getFullYear()),
     nextTitle: "Next year",
     nextSubtitle: `${nextYear}${ageLabel(nextYear)}`,
   };
@@ -480,24 +688,24 @@ export function getHorizonMeta(
 ): HorizonColumnMeta {
   const offset = kind === "lifetime" ? 0 : offsets[kind];
   const filePath = resolveHorizonPath(kind, settings, now, offset);
-  const progress = getHorizonProgress(kind, now, offset, settings, lifetimeTaskProgress);
+  const timeline = getTimelineModel(kind, now, offset, settings, lifetimeTaskProgress);
   const trimmedHeading = settings.taskSectionHeading.trim();
   const defaultSection = trimmedHeading.length > 0 ? { heading: trimmedHeading } : undefined;
 
   if (kind === "day") {
-    return getDayMeta(now, offset, filePath, progress, defaultSection, locale);
+    return getDayMeta(now, offset, filePath, timeline, defaultSection, locale);
   }
 
   if (kind === "week") {
-    return getWeekMeta(now, offset, filePath, progress, defaultSection);
+    return getWeekMeta(now, offset, filePath, timeline, defaultSection, locale);
   }
 
   if (kind === "month") {
-    return getMonthMeta(now, offset, filePath, progress, defaultSection, locale);
+    return getMonthMeta(now, offset, filePath, timeline, defaultSection, locale);
   }
 
   if (kind === "year") {
-    return getYearMeta(now, offset, filePath, progress, settings, defaultSection);
+    return getYearMeta(now, offset, filePath, timeline, settings, defaultSection);
   }
 
   let subtitle = "";
@@ -522,7 +730,10 @@ export function getHorizonMeta(
     notesLabel: "Notes",
     offset: 0,
     isCurrent: true,
-    progress,
+    progress: timeline.progress,
+    timeline,
+    footerTitle: "Open note",
+    footerSubtitle: noteBase,
     nextTitle: "Open note",
     nextSubtitle: noteBase,
   };

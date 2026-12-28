@@ -42,6 +42,32 @@ export interface TimeburnTask {
   tags: string[];
 }
 
+export interface TimelineSegment {
+  fill: number;
+  state: "past" | "current" | "future";
+  label: string;
+}
+
+export type TimelineModel =
+  | {
+      variant: "segments";
+      progress: number;
+      segments: TimelineSegment[];
+    }
+  | {
+      variant: "bar-dots";
+      progress: number;
+      totalUnits: number;
+      elapsedUnits: number;
+      currentGapUnits: number;
+      remainingDots: number;
+      dotSize: "sm" | "md";
+    }
+  | {
+      variant: "continuous";
+      progress: number;
+    };
+
 export interface HorizonColumnMeta {
   kind: HorizonKind;
   title: string;
@@ -60,6 +86,11 @@ export interface HorizonColumnMeta {
   offset: number;
   isCurrent: boolean;
   progress: number;
+  timeline: TimelineModel;
+  prevTitle?: string;
+  prevSubtitle?: string;
+  footerTitle?: string;
+  footerSubtitle?: string;
   nextTitle?: string;
   nextSubtitle?: string;
 }

@@ -7,6 +7,7 @@ import {
   getHorizonMeta,
   getIsoWeekInfo,
   getIsoWeeksInYear,
+  getTimelineModel,
   resolveHorizonPath,
 } from "../src/dates";
 import { DEFAULT_SETTINGS } from "../src/types";
@@ -79,5 +80,58 @@ describe("dates", () => {
     expect(generated).toContain("## Day 7 - 2027-01-03 - Sunday");
     expect(generated).toContain("# Weekly goals");
     expect(generated).toContain("# Weekly notes");
+  });
+
+  test("test_get_timeline_model_splits_segments_and_remaining_dots_when_computing_horizons", () => {
+    const oct12 = new Date(2026, 9, 12, 15, 0, 0);
+    const settings: TimeburnSettings = { ...DEFAULT_SETTINGS, birthYear: 1994, lifespanYears: 80 };
+
+    const day = getTimelineModel("day", oct12, 0, settings);
+    expect(day.variant).toBe("segments");
+
+    if (day.variant === "segments") {
+      expect(day.segments).toHaveLength(4);
+      expect(day.segments.map((s) => s.state)).toEqual(["past", "past", "current", "future"]);
+      expect(day.segments[2].fill).toBeCloseTo(0.5, 4);
+    }
+
+    const week = getTimelineModel("week", oct12, 0, settings);
+    expect(week.variant).toBe("segments");
+
+    if (week.variant === "segments") {
+      expect(week.segments).toHaveLength(7);
+      expect(week.segments[0].state).toBe("current");
+      expect(week.segments[0].fill).toBeCloseTo(15 / 24, 4);
+      expect(week.segments[1].state).toBe("future");
+    }
+
+    const month = getTimelineModel("month", oct12, 0, settings);
+    expect(month.variant).toBe("bar-dots");
+
+    if (month.variant === "bar-dots") {
+      expect(month.totalUnits).toBe(31);
+      expect(month.remainingDots).toBe(19);
+      expect(month.elapsedUnits + month.currentGapUnits + month.remainingDots).toBeCloseTo(31, 6);
+    }
+
+    const year = getTimelineModel("year", oct12, 0, settings);
+    expect(year.variant).toBe("bar-dots");
+
+    if (year.variant === "bar-dots") {
+      expect(year.totalUnits).toBe(12);
+      expect(year.remainingDots).toBe(2);
+      expect(year.elapsedUnits + year.currentGapUnits + year.remainingDots).toBeCloseTo(12, 6);
+    }
+
+    const futureMonth = getTimelineModel("month", oct12, 1, settings);
+    expect(futureMonth.variant).toBe("bar-dots");
+
+    if (futureMonth.variant === "bar-dots") {
+      expect(futureMonth.elapsedUnits).toBe(0);
+      expect(futureMonth.remainingDots).toBe(30);
+    }
+
+    const lifetime = getTimelineModel("lifetime", oct12, 0, settings);
+    expect(lifetime.variant).toBe("continuous");
   });
 });
