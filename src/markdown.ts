@@ -7,10 +7,6 @@ const TAG_BODY_RE = /^#[\p{L}\p{N}_/-]+$/u;
 const TAG_HAS_WORD_RE = /[\p{L}_-]/u;
 const INLINE_TAG_RE = /(?:^|\s)(?<tag>#[\p{L}\p{N}_/-]+)/gu;
 
-function isTagToken(token: string): boolean {
-  return TAG_BODY_RE.test(token) && TAG_HAS_WORD_RE.test(token);
-}
-
 function isTaskLine(line: string): boolean {
   const rest = TASK_LINE_RE.exec(line)?.groups?.rest;
 
@@ -86,7 +82,7 @@ export function splitTrailingTags(text: string): {
   while (tokens.length > 1) {
     const last = tokens.at(-1);
 
-    if (last !== undefined && isTagToken(last)) {
+    if (last !== undefined && TAG_BODY_RE.test(last) && TAG_HAS_WORD_RE.test(last)) {
       const popped = tokens.pop();
 
       if (popped !== undefined) trailing.unshift(popped);
@@ -332,10 +328,6 @@ export function parseSectionNotes(content: string, sectionSpec?: SectionSpec): s
   return proseLines.join("\n");
 }
 
-function detectLineEnding(content: string): string {
-  return content.includes("\r\n") ? "\r\n" : "\n";
-}
-
 export function formatTaskLine(text: string, completed = false, indent = "", bullet = "-"): string {
   const mark = completed ? "x" : " ";
   const cleanText = text.replaceAll(/\r?\n/gu, " ").trim();
@@ -344,7 +336,7 @@ export function formatTaskLine(text: string, completed = false, indent = "", bul
 }
 
 export function toggleTaskAtLine(content: string, lineIndex: number): string {
-  const eol = detectLineEnding(content);
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/u);
 
   if (lineIndex < 0 || lineIndex >= lines.length) return content;
@@ -359,7 +351,7 @@ export function toggleTaskAtLine(content: string, lineIndex: number): string {
 }
 
 export function updateTaskAtLine(content: string, lineIndex: number, newText: string): string {
-  const eol = detectLineEnding(content);
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/u);
 
   if (lineIndex < 0 || lineIndex >= lines.length) return content;
@@ -374,7 +366,7 @@ export function updateTaskAtLine(content: string, lineIndex: number, newText: st
 }
 
 export function deleteTaskAtLine(content: string, lineIndex: number): string {
-  const eol = detectLineEnding(content);
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/u);
 
   if (lineIndex < 0 || lineIndex >= lines.length) return content;
@@ -451,7 +443,7 @@ export function appendTask(content: string, text: string, sectionSpec?: SectionS
     return `${resolveSectionHeadingLine(target)}\n\n${taskLine}\n`;
   }
 
-  const eol = detectLineEnding(content);
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/u);
   const range = findSectionRange(lines, target);
 
@@ -524,7 +516,7 @@ export function updateSectionNotes(content: string, newNotes: string, sectionSpe
     return `${resolveSectionHeadingLine(target)}\n\n${trimmedNotes}\n`;
   }
 
-  const eol = detectLineEnding(content);
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/u);
   const range = findSectionRange(lines, target);
 
@@ -551,7 +543,7 @@ export function updateSectionNotes(content: string, newNotes: string, sectionSpe
 }
 
 export function insertTaskAtLine(content: string, text: string, targetLineIndex: number, completed = false): string {
-  const eol = detectLineEnding(content);
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/u);
   const clamped = Math.max(0, Math.min(lines.length, targetLineIndex));
   lines.splice(clamped, 0, formatTaskLine(text, completed));
@@ -562,7 +554,7 @@ export function insertTaskAtLine(content: string, text: string, targetLineIndex:
 export function reorderTaskInFile(content: string, fromLineIndex: number, targetLineIndex: number): string {
   if (fromLineIndex === targetLineIndex) return content;
 
-  const eol = detectLineEnding(content);
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/u);
 
   if (fromLineIndex < 0 || fromLineIndex >= lines.length) return content;

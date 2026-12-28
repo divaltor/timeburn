@@ -38,7 +38,7 @@ Optimize the design for the normal flow. If the happy path is 95% of behavior, i
 - Prefer `const`; use ternaries or early returns instead of reassignment.
 - Never alias imports (`import { x as y }`) and never use star imports (`import/no-namespace`).
 - Prefer functional array methods (`map`, `filter`, `flatMap`) over `for` loops where clearer.
-- Do not extract trivial one-line wrappers; keep helpers below the code they support.
+- Never extract trivial one-line wrappers (a body that is a single call or expression); write them inline at call sites unless required by an exported API, framework override, or linter complexity limit. Keep helpers below the code they support.
 - Comments are rare and explain why, not what; delete any comment a careful reader could reconstruct in one hop.
 - Prefer options objects or enums over positional boolean parameters.
 

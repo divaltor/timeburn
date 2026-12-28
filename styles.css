@@ -1010,7 +1010,6 @@
 
   .workspace-leaf-content .tb-view-root button.tb-footer-main:hover .tb-footer-arrow {
     color: var(--text-normal);
-    transform: translate(1.5px, -1.5px);
   }
 
   .workspace-leaf-content .tb-view-root button.tb-footer-main:hover .tb-footer-subtitle {
@@ -1043,9 +1042,7 @@
   align-items: center;
   color: var(--text-faint);
   pointer-events: none;
-  transition:
-    transform 150ms var(--tb-ease-out),
-    color 150ms var(--tb-ease-out);
+  transition: color 150ms var(--tb-ease-out);
 }
 
 .tb-footer-arrow svg {
@@ -1101,30 +1098,18 @@
     background-color: var(--background-modifier-hover);
     color: var(--text-normal);
   }
-
-  .workspace-leaf-content .tb-view-root button.tb-footer-step--prev:hover svg {
-    transform: translateX(-2px);
-  }
-
-  .workspace-leaf-content .tb-view-root button.tb-footer-step--next:hover svg {
-    transform: translateX(2px);
-  }
 }
 
 .tb-footer-step svg {
   width: 15px;
   height: 15px;
   pointer-events: none;
-  transition: transform 150ms var(--tb-ease-out);
 }
 
 /* ── Reduced Motion & Touch / Mobile Adjustments ─────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {
-  .workspace-leaf-content .view-content.tb-view-root button:active,
-  .workspace-leaf-content .view-content.tb-view-root button.tb-footer-main:hover .tb-footer-arrow,
-  .workspace-leaf-content .view-content.tb-view-root button.tb-footer-step--prev:hover svg,
-  .workspace-leaf-content .view-content.tb-view-root button.tb-footer-step--next:hover svg {
+  .workspace-leaf-content .view-content.tb-view-root button:active {
     transform: none;
   }
 

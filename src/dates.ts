@@ -17,28 +17,23 @@ export function createDefaultOffsets(): HorizonOffsets {
   return { day: 0, week: 0, month: 0, year: 0 };
 }
 
-function pad2(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
-function toLocalNoon(year: number, monthIndex: number, day: number): Date {
-  return new Date(year, monthIndex, day, 12, 0, 0, 0);
-}
-
 export function formatIsoDate(date: Date): string {
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 export function addDays(base: Date, days: number): Date {
-  return toLocalNoon(base.getFullYear(), base.getMonth(), base.getDate() + days);
+  return new Date(base.getFullYear(), base.getMonth(), base.getDate() + days, 12, 0, 0, 0);
 }
 
 export function addMonths(base: Date, months: number): Date {
-  return toLocalNoon(base.getFullYear(), base.getMonth() + months, 1);
+  return new Date(base.getFullYear(), base.getMonth() + months, 1, 12, 0, 0, 0);
 }
 
 export function addYears(base: Date, years: number): Date {
-  return toLocalNoon(base.getFullYear() + years, 0, 1);
+  return new Date(base.getFullYear() + years, 0, 1, 12, 0, 0, 0);
 }
 
 export interface IsoWeekInfo {
@@ -96,13 +91,9 @@ export function buildWeeklyNoteTemplate(targetDate: Date, goalsHeading: string, 
   return lines.join("\n");
 }
 
-function stripMdExtension(fileName: string): string {
-  return fileName.toLowerCase().endsWith(".md") ? fileName.slice(0, -3) : fileName;
-}
-
 export function extractWeeklyNoteTitle(filePath: string, week: number): string | undefined {
   const fileName = filePath.split("/").at(-1) ?? "";
-  const base = stripMdExtension(fileName).trim();
+  const base = fileName.replace(/\.md$/iu, "").trim();
 
   if (base.length === 0) return undefined;
 
@@ -136,8 +127,8 @@ export function getDaysInYear(year: number): number {
   return isLeap ? 366 : 365;
 }
 
-function collapseSlashes(raw: string): string {
-  const segments = raw
+export function normalizeFolderPath(rawFolder: string): string {
+  const segments = rawFolder
     .trim()
     .replaceAll("\\", "/")
     .split("/")
@@ -147,7 +138,7 @@ function collapseSlashes(raw: string): string {
 }
 
 export function normalizeVaultPath(rawPath: string): string {
-  const collapsed = collapseSlashes(rawPath);
+  const collapsed = normalizeFolderPath(rawPath);
 
   if (collapsed.length === 0) {
     return "Timeburn/Untitled.md";
@@ -156,19 +147,15 @@ export function normalizeVaultPath(rawPath: string): string {
   return collapsed.endsWith(".md") ? collapsed : `${collapsed}.md`;
 }
 
-export function normalizeFolderPath(rawFolder: string): string {
-  return collapseSlashes(rawFolder);
-}
-
 export function formatPathTemplate(
   template: string,
   tokens: { year: number; month: number; day: number; week: number },
 ): string {
   const values: Record<string, string> = {
     YYYY: String(tokens.year),
-    MM: pad2(tokens.month),
-    DD: pad2(tokens.day),
-    WW: pad2(tokens.week),
+    MM: String(tokens.month).padStart(2, "0"),
+    DD: String(tokens.day).padStart(2, "0"),
+    WW: String(tokens.week).padStart(2, "0"),
   };
 
   let result = "";
@@ -249,14 +236,6 @@ export function resolveHorizonPath(kind: HorizonKind, settings: TimeburnSettings
   });
 }
 
-function formatWeekday(date: Date, locale?: string): string {
-  return new Intl.DateTimeFormat(locale, { weekday: "long" }).format(date);
-}
-
-function formatMonthName(date: Date, locale?: string): string {
-  return new Intl.DateTimeFormat(locale, { month: "long" }).format(date);
-}
-
 function formatDaySubtitle(date: Date, includeYear: boolean, locale?: string): string {
   if (includeYear) {
     return new Intl.DateTimeFormat(locale, {
@@ -273,27 +252,13 @@ function formatDaySubtitle(date: Date, includeYear: boolean, locale?: string): s
   }).format(date);
 }
 
-function formatShortMonthDay(date: Date, locale?: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-  }).format(date);
-}
-
 function formatWeekDateRange(date: Date, locale?: string): string {
   const days = getIsoWeekDates(date);
   const [start] = days;
   const end = days.at(-1) ?? start;
+  const fmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
 
-  return `${formatShortMonthDay(start, locale)} – ${formatShortMonthDay(end, locale)}`;
-}
-
-function clamp01(value: number): number {
-  return Math.max(0, Math.min(1, value));
-}
-
-function getDayFraction(now: Date): number {
-  return (now.getHours() * 60 + now.getMinutes()) / 1440;
+  return `${fmt.format(start)} – ${fmt.format(end)}`;
 }
 
 export function getHorizonProgress(
@@ -303,49 +268,47 @@ export function getHorizonProgress(
   settings: TimeburnSettings,
   lifetimeTaskProgress = 0,
 ): number {
+  const dayFraction = (now.getHours() * 60 + now.getMinutes()) / 1440;
+
   if (kind === "lifetime") {
     if (settings.birthYear !== null && settings.lifespanYears > 0) {
-      const dayFraction = getDayFraction(now);
-
       const age =
         now.getFullYear() -
         settings.birthYear +
         (getDayOfYear(now) - 1 + dayFraction) / getDaysInYear(now.getFullYear());
 
-      return clamp01(age / settings.lifespanYears);
+      return Math.max(0, Math.min(1, age / settings.lifespanYears));
     }
 
-    return clamp01(lifetimeTaskProgress);
+    return Math.max(0, Math.min(1, lifetimeTaskProgress));
   }
 
   if (offset < 0) return 1;
 
   if (offset > 0) return 0;
 
-  const dayFraction = getDayFraction(now);
-
   switch (kind) {
     case "day": {
-      return clamp01(dayFraction);
+      return Math.max(0, Math.min(1, dayFraction));
     }
 
     case "week": {
       const { dayOfWeek } = getIsoWeekInfo(now);
 
-      return clamp01((dayOfWeek - 1 + dayFraction) / 7);
+      return Math.max(0, Math.min(1, (dayOfWeek - 1 + dayFraction) / 7));
     }
 
     case "month": {
       const days = getDaysInMonth(now.getFullYear(), now.getMonth());
 
-      return clamp01((now.getDate() - 1 + dayFraction) / days);
+      return Math.max(0, Math.min(1, (now.getDate() - 1 + dayFraction) / days));
     }
 
     case "year": {
       const dayOfYear = getDayOfYear(now);
       const totalDays = getDaysInYear(now.getFullYear());
 
-      return clamp01((dayOfYear - 1 + dayFraction) / totalDays);
+      return Math.max(0, Math.min(1, (dayOfYear - 1 + dayFraction) / totalDays));
     }
 
     default: {
@@ -366,7 +329,7 @@ function buildUniformSegments(
     }
 
     if (offset === 0 && index === currentIndex) {
-      return { fill: clamp01(currentFill), state: "current", label };
+      return { fill: Math.max(0, Math.min(1, currentFill)), state: "current", label };
     }
 
     return { fill: 0, state: "future", label };
@@ -381,6 +344,7 @@ export function getTimelineModel(
   lifetimeTaskProgress = 0,
 ): TimelineModel {
   const progress = getHorizonProgress(kind, now, offset, settings, lifetimeTaskProgress);
+  const dayFraction = (now.getHours() * 60 + now.getMinutes()) / 1440;
 
   if (kind === "week") {
     const dayIndex = getIsoWeekInfo(now).dayOfWeek - 1;
@@ -388,7 +352,7 @@ export function getTimelineModel(
     return {
       variant: "segments",
       progress,
-      segments: buildUniformSegments(WEEKDAY_NAMES_EN, offset, dayIndex, getDayFraction(now)),
+      segments: buildUniformSegments(WEEKDAY_NAMES_EN, offset, dayIndex, dayFraction),
     };
   }
 
@@ -420,7 +384,6 @@ export function getTimelineModel(
       };
     }
 
-    const dayFraction = getDayFraction(now);
     const currentDay = now.getDate();
 
     return {
@@ -461,7 +424,7 @@ export function getTimelineModel(
 
     const monthIndex = now.getMonth();
     const daysInMonth = getDaysInMonth(now.getFullYear(), monthIndex);
-    const monthFraction = clamp01((now.getDate() - 1 + getDayFraction(now)) / daysInMonth);
+    const monthFraction = Math.max(0, Math.min(1, (now.getDate() - 1 + dayFraction) / daysInMonth));
 
     return {
       variant: "bar-dots",
@@ -492,19 +455,20 @@ function getDayMeta(
   const prev = getTargetDate("day", now, offset - 1);
   const next = getTargetDate("day", now, offset + 1);
   const sameYear = target.getFullYear() === now.getFullYear();
+  const weekdayFmt = new Intl.DateTimeFormat(locale, { weekday: "long" });
 
-  let title = formatWeekday(target, locale);
+  let title = weekdayFmt.format(target);
 
   if (offset === 0) title = "Today";
   else if (offset === 1) title = "Tomorrow";
   else if (offset === -1) title = "Yesterday";
 
-  let prevTitle = formatWeekday(prev, locale);
+  let prevTitle = weekdayFmt.format(prev);
 
   if (offset === 0) prevTitle = "Yesterday";
   else if (offset === 1) prevTitle = "Today";
 
-  let nextTitle = formatWeekday(next, locale);
+  let nextTitle = weekdayFmt.format(next);
 
   if (offset === 0) nextTitle = "Tomorrow";
   else if (offset === -1) nextTitle = "Today";
@@ -587,10 +551,11 @@ function getMonthMeta(
   const target = getTargetDate("month", now, offset);
   const prev = getTargetDate("month", now, offset - 1);
   const next = getTargetDate("month", now, offset + 1);
-  const monthName = formatMonthName(target, locale);
-  const currentMonthName = formatMonthName(now, locale);
-  const prevMonthName = formatMonthName(prev, locale);
-  const nextMonthName = formatMonthName(next, locale);
+  const monthFmt = new Intl.DateTimeFormat(locale, { month: "long" });
+  const monthName = monthFmt.format(target);
+  const currentMonthName = monthFmt.format(now);
+  const prevMonthName = monthFmt.format(prev);
+  const nextMonthName = monthFmt.format(next);
   const yearSuffix = target.getFullYear() === now.getFullYear() ? "" : ` ${target.getFullYear()}`;
   const prevYearSuffix = prev.getFullYear() === now.getFullYear() ? "" : ` ${prev.getFullYear()}`;
   const nextYearSuffix = next.getFullYear() === now.getFullYear() ? "" : ` ${next.getFullYear()}`;
@@ -699,7 +664,7 @@ export function getHorizonMeta(
     }
   }
 
-  const noteBase = stripMdExtension(filePath.split("/").at(-1) ?? "Lifetime");
+  const noteBase = (filePath.split("/").at(-1) ?? "Lifetime").replace(/\.md$/iu, "");
 
   return {
     kind: "lifetime",
