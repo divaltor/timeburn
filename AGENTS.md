@@ -45,7 +45,7 @@ Optimize the design for the normal flow. If the happy path is 95% of behavior, i
 ## Maintenance & Tasks
 
 - MUST use `bun` for package management (`bun install`, `bun test`, `bun run build`).
-- Run `bun run lint` to check linting (`bun lint --no-script`, `bun fmt --check`, and `eslint-plugin-obsidianmd`), then `bun run typecheck` (`bun check --no-script`). Do not use bare `tsc`.
+- Run `bun run lint` to check linting (`bun lint --no-script` and `bun fmt --check`), then `bun run typecheck` (`bun check --no-script`). Do not use bare `tsc` or `eslint`.
 - `bun fmt` reads `.oxfmtrc.jsonc` and `bun lint --no-script` reads `oxlint.config.ts`. `oxfmt`, `oxlint`, and `oxlint-tsgolint` stay installed only for editor LSP support and config imports—do not invoke them directly from scripts.
 - Follow conventional commits: `type(scope): summary` with types `feat`, `fix`, `docs`, `chore`, `refactor`, `test`.
 - Push only after checks covering the change pass. If a check could not run, report that instead of implying it passed.

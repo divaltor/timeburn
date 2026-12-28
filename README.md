@@ -21,5 +21,5 @@ Five-column **Day, Week, Month, Year, and Lifetime** planner for Obsidian, backe
 ```bash
 bun install
 bun run dev       # watch mode
-bun run verify    # bun check + bun lint + bun fmt --check + Obsidian ESLint + bun test + prod build
+bun run verify    # bun check + bun lint + bun fmt --check + bun test + prod build
 ```

@@ -1,4 +1,5 @@
 // Ultracite + Starlight oxlint rules adapted for Timeburn (vanilla TS Obsidian plugin).
+import obsidianmd from "eslint-plugin-obsidianmd";
 import { defineConfig } from "oxlint";
 import antiSlop from "ultracite/oxlint/anti-slop";
 import core from "ultracite/oxlint/core";
@@ -7,6 +8,30 @@ import jsPlugins, { jsPluginSettings } from "ultracite/oxlint/js-plugins";
 // `bun lint` implements neither the jsdoc plugin nor this type-aware rule, and exits 2 on unsupported rules.
 const unsupportedByBunLint = (rule: string) =>
   rule.startsWith("jsdoc/") || rule === "typescript/no-unsafe-class-instance-assignment";
+
+// `bun lint` does not pass TypeScript `parserServices.program` to JS plugins, and manifest/license JSON rules
+// require ESLint's JSON parser; all other 31 obsidianmd AST rules run directly inside `bun lint`.
+const unsupportedObsidianRules = new Set([
+  "obsidianmd/no-await-chainable",
+  "obsidianmd/no-misused-promises",
+  "obsidianmd/no-plugin-as-component",
+  "obsidianmd/no-unsupported-api",
+  "obsidianmd/no-view-references-in-plugin",
+  "obsidianmd/prefer-create-el",
+  "obsidianmd/prefer-file-manager-trash-file",
+  "obsidianmd/prefer-instanceof",
+  "obsidianmd/rule-custom-message",
+  "obsidianmd/validate-license",
+  "obsidianmd/validate-manifest",
+]);
+
+const obsidianRules = Object.fromEntries(
+  obsidianmd.configs.recommended.flatMap((config) =>
+    Object.entries(config.rules ?? {}).filter(
+      ([rule]) => rule.startsWith("obsidianmd/") && !unsupportedObsidianRules.has(rule),
+    ),
+  ),
+);
 
 const nonReactJsPlugins = {
   ...jsPlugins,
@@ -29,8 +54,18 @@ export default defineConfig({
     antiSlop,
   ],
   options: { typeAware: true },
-  ignorePatterns: [...(core.ignorePatterns ?? []), "main.js", "eslint.config.mjs", "oxlint.config.ts"],
-  jsPlugins: [...nonReactJsPlugins.jsPlugins, { name: "landmines-testing", specifier: "@interfere/landmines/testing" }],
+  ignorePatterns: [...(core.ignorePatterns ?? []), "main.js", "oxlint.config.ts"],
+  jsPlugins: [
+    ...nonReactJsPlugins.jsPlugins,
+    { name: "landmines-testing", specifier: "@interfere/landmines/testing" },
+    { name: "obsidianmd", specifier: "eslint-plugin-obsidianmd" },
+  ],
+  overrides: [
+    {
+      files: ["src/**/*.ts"],
+      rules: obsidianRules,
+    },
+  ],
   settings: jsPluginSettings,
   rules: {
     "eslint/func-style": "off",

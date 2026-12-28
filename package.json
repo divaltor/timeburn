@@ -11,8 +11,7 @@
     "dev": "bun run build.ts --watch",
     "build": "bun check --no-script && bun run build.ts --prod",
     "typecheck": "bun check --no-script",
-    "lint": "bun lint --no-script && bun fmt --check && bun run lint:obsidian",
-    "lint:obsidian": "eslint src manifest.json",
+    "lint": "bun lint --no-script && bun fmt --check",
     "format": "bun fmt",
     "test": "bun test",
     "verify": "bun run typecheck && bun run lint && bun test && bun run build.ts --prod"
@@ -32,11 +31,9 @@
   "devDependencies": {
     "@interfere/landmines": "0.1.1",
     "@types/bun": "1.5.0",
-    "eslint": "9.39.5",
     "eslint-plugin-github": "6.1.2",
     "eslint-plugin-obsidianmd": "0.6.0",
     "eslint-plugin-sonarjs": "4.2.3",
-    "globals": "16.5.0",
     "obsidian": "1.16.0",
     "oxfmt": "0.83.0",
     "oxlint": "1.96.0",
