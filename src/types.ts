@@ -74,7 +74,7 @@ export interface HorizonColumnMeta {
   kind: HorizonKind;
   title: string;
   subtitle: string;
-  /** Optional custom title extracted from a weekly note filename (e.g. "Decisions") */
+  /** Optional custom title extracted from a weekly note filename (e.g. "Focus") */
   noteTitle?: string;
   filePath: string;
   /** Section target for tasks in this column (undefined = global taskSectionHeading / whole file) */

@@ -14,7 +14,7 @@ Timeburn reads your Obsidian theme variables instead of shipping its own palette
 
 ## Weekly notes
 
-If you keep weekly notes with Templater or a custom naming scheme (like `01 Personal/weekly notes/2026/53 Decisions.md`), set **Weekly notes folder** in Settings. Timeburn matches files by frontmatter (`type: weekly`, `year`, `week`) instead of requiring fixed filenames.
+If you keep weekly notes with Templater or a custom naming scheme (like `Weekly/2026/42 Focus.md`), set **Weekly notes folder** in Settings. Timeburn matches files by frontmatter (`type: weekly`, `year`, `week`) instead of requiring fixed filenames.
 
 You can also turn on **Use weekly note for day column** to keep `Today` inside the matching `## Day N - YYYY-MM-DD` section of that same weekly note, while weekly goals and weekly notes stay in their own headings.
 

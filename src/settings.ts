@@ -48,11 +48,11 @@ export class TimeburnSettingTab extends PluginSettingTab {
         items: [
           {
             name: "Weekly notes folder",
-            desc: `Optional folder matched by frontmatter (type: weekly, year, week) so custom filenames like "53 Decisions.md" resolve automatically.${weeklySuffix}`,
+            desc: `Optional folder matched by frontmatter (type: weekly, year, week) so custom filenames like "42 Focus.md" resolve automatically.${weeklySuffix}`,
             control: {
               type: "folder",
               key: "weeklyNotesFolder",
-              placeholder: "01 Personal/weekly notes",
+              placeholder: "Weekly",
               defaultValue: DEFAULT_SETTINGS.weeklyNotesFolder,
             },
           },

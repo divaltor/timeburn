@@ -69,10 +69,10 @@ describe("dates", () => {
   });
 
   test("test_weekly_note_template_and_title_extraction_when_using_custom_titles", () => {
-    expect(extractWeeklyNoteTitle("01 Personal/weekly notes/2026/53 Decisions.md", 53)).toBe("Decisions");
-    expect(extractWeeklyNoteTitle("01 Personal/weekly notes/2026/52 Lost Love.md", 52)).toBe("Lost Love");
+    expect(extractWeeklyNoteTitle("Weekly/2026/42 Focus.md", 42)).toBe("Focus");
+    expect(extractWeeklyNoteTitle("Weekly/2026/41 Deep Work.md", 41)).toBe("Deep Work");
     expect(extractWeeklyNoteTitle("Timeburn/Weekly/2026-W53.md", 53)).toBeUndefined();
-    expect(extractWeeklyNoteTitle("01 Personal/weekly notes/2026/53 Week 53.md", 53)).toBeUndefined();
+    expect(extractWeeklyNoteTitle("Weekly/2026/53 Week 53.md", 53)).toBeUndefined();
 
     const generated = buildWeeklyNoteTemplate(new Date(2026, 11, 28, 12, 0, 0), "# Weekly goals", "# Weekly notes");
     expect(generated).toContain("type: weekly\nweek: 53\nyear: 2026");

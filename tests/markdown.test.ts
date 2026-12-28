@@ -97,7 +97,7 @@ describe("markdown", () => {
       "What worked this week?",
     ].join("\n");
 
-    const day1Tasks = parseTasks(weekly, "53 Decisions.md", { date: "2026-12-28" });
+    const day1Tasks = parseTasks(weekly, "53 Focus.md", { date: "2026-12-28" });
     expect(day1Tasks.map((t) => t.text)).toEqual(["Build Timeburn view"]);
 
     expect(parseSectionNotes(weekly, { date: "2026-12-28" })).toBe("Good progress today.");
@@ -109,7 +109,7 @@ describe("markdown", () => {
     });
 
     expect(withWeeklyGoal.indexOf("# Weekly goals")).toBeLessThan(withWeeklyGoal.indexOf("# Weekly notes"));
-    expect(parseTasks(withWeeklyGoal, "53 Decisions.md", { heading: "# Weekly goals" }).map((t) => t.text)).toEqual([
+    expect(parseTasks(withWeeklyGoal, "53 Focus.md", { heading: "# Weekly goals" }).map((t) => t.text)).toEqual([
       "Ship weekly support",
     ]);
 
@@ -117,17 +117,17 @@ describe("markdown", () => {
       date: "2026-12-28",
     });
 
-    expect(parseTasks(withEditedDayNotes, "53 Decisions.md", { date: "2026-12-28" }).map((t) => t.text)).toEqual([
+    expect(parseTasks(withEditedDayNotes, "53 Focus.md", { date: "2026-12-28" }).map((t) => t.text)).toEqual([
       "Build Timeburn view",
     ]);
     expect(parseSectionNotes(withEditedDayNotes, { date: "2026-12-28" })).toBe(
       "Updated Monday reflection.\nSecond line.",
     );
-    expect(parseTasks(withEditedDayNotes, "53 Decisions.md", { date: "2026-12-29" }).map((t) => t.text)).toEqual([
+    expect(parseTasks(withEditedDayNotes, "53 Focus.md", { date: "2026-12-29" }).map((t) => t.text)).toEqual([
       "Tuesday item",
     ]);
 
-    const [weeklyGoalTask] = parseTasks(withEditedDayNotes, "53 Decisions.md", {
+    const [weeklyGoalTask] = parseTasks(withEditedDayNotes, "53 Focus.md", {
       heading: "# Weekly goals",
     });
 
@@ -135,8 +135,8 @@ describe("markdown", () => {
       date: "2026-12-28",
     });
 
-    expect(parseTasks(moved, "53 Decisions.md", { heading: "# Weekly goals" })).toEqual([]);
-    expect(parseTasks(moved, "53 Decisions.md", { date: "2026-12-28" }).map((t) => t.text)).toEqual([
+    expect(parseTasks(moved, "53 Focus.md", { heading: "# Weekly goals" })).toEqual([]);
+    expect(parseTasks(moved, "53 Focus.md", { date: "2026-12-28" }).map((t) => t.text)).toEqual([
       "Build Timeburn view",
       "Ship weekly support",
     ]);
