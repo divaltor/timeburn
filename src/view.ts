@@ -133,6 +133,7 @@ export class TimeburnView extends ItemView {
   private pendingAnnouncement: string | null = null;
   private lastSnapshots: ColumnSnapshot[] = [];
   private isRendering = false;
+  private isClosed = false;
   private pendingRender = false;
   private activeInlineEdits = 0;
   private activeMenus = 0;
@@ -164,6 +165,7 @@ export class TimeburnView extends ItemView {
   }
 
   override async onOpen(): Promise<void> {
+    this.isClosed = false;
     this.contentEl.empty();
     this.contentEl.addClass("tb-view-root");
     this.contentEl.setAttr("tabindex", "-1");
@@ -255,6 +257,8 @@ export class TimeburnView extends ItemView {
   }
 
   override async onClose(): Promise<void> {
+    this.isClosed = true;
+
     if (this.refreshTimer !== null) {
       window.clearTimeout(this.refreshTimer);
       this.refreshTimer = null;
@@ -527,7 +531,7 @@ export class TimeburnView extends ItemView {
   }
 
   async refresh(): Promise<void> {
-    if (this.isRendering || this.isRefreshDeferred()) {
+    if (this.isClosed || this.isRendering || this.isRefreshDeferred()) {
       this.pendingRender = true;
 
       return;
@@ -2562,6 +2566,28 @@ export class TimeburnView extends ItemView {
 
     let isSubmitting = false;
     let composingEndedRecently = false;
+    let holdsEditLock = false;
+
+    const acquireEditLock = () => {
+      if (holdsEditLock) return;
+
+      holdsEditLock = true;
+      this.activeInlineEdits += 1;
+    };
+
+    const releaseEditLock = (options?: { refresh?: boolean }) => {
+      if (!holdsEditLock) {
+        if (options?.refresh === true) {
+          this.pendingRender = true;
+          this.flushDeferredRefresh();
+        }
+
+        return;
+      }
+
+      holdsEditLock = false;
+      this.finishInlineEditMode(options);
+    };
 
     textarea.addEventListener("compositionend", () => {
       composingEndedRecently = true;
@@ -2572,17 +2598,28 @@ export class TimeburnView extends ItemView {
 
     textarea.addEventListener("input", () => {
       syncAutoGrowTextarea(textarea);
+
+      if (textarea.value.trim().length > 0) {
+        acquireEditLock();
+      } else {
+        releaseEditLock();
+      }
     });
 
-    const submit = async () => {
+    const submit = async (source: "keyboard" | "blur") => {
       if (isSubmitting) return;
 
       const rawValue = textarea.value.replaceAll(/\r?\n/gu, " ").trim();
 
-      if (rawValue.length === 0) return;
+      if (rawValue.length === 0) {
+        releaseEditLock();
+
+        return;
+      }
 
       isSubmitting = true;
       textarea.disabled = true;
+      let saved = false;
 
       try {
         const { status, text } = parseLeadingStatusPrefix(rawValue);
@@ -2590,9 +2627,14 @@ export class TimeburnView extends ItemView {
         const withTag = shouldAppendTag ? `${text} ${this.activeTag}` : text;
 
         await this.plugin.store.addTask(this.columnTaskLocation(meta), withTag, status);
+        saved = true;
         textarea.value = "";
         syncAutoGrowTextarea(textarea);
-        this.pendingFocus = { type: "quick-add", kind: meta.kind };
+
+        if (source === "keyboard") {
+          this.pendingFocus = { type: "quick-add", kind: meta.kind };
+        }
+
         this.announce(`Added goal to ${meta.title}`);
       } catch (error) {
         console.error("Timeburn failed to add goal:", error);
@@ -2601,14 +2643,22 @@ export class TimeburnView extends ItemView {
         isSubmitting = false;
         textarea.disabled = false;
 
-        if (textarea.value.length > 0) textarea.focus();
+        if (source === "keyboard" && textarea.value.length > 0) {
+          textarea.focus();
+        }
+
+        releaseEditLock({ refresh: saved });
       }
     };
+
+    this.pendingFlushes.add(async () => {
+      await submit("blur");
+    });
 
     form.addEventListener("submit", (evt) => {
       evt.preventDefault();
 
-      if (!composingEndedRecently) void submit();
+      if (!composingEndedRecently) void submit("keyboard");
     });
 
     textarea.addEventListener("keydown", (evt) => {
@@ -2617,7 +2667,7 @@ export class TimeburnView extends ItemView {
       if (evt.key === "Enter") {
         evt.preventDefault();
         evt.stopPropagation();
-        void submit();
+        void submit("keyboard");
 
         return;
       }
@@ -2627,6 +2677,7 @@ export class TimeburnView extends ItemView {
         evt.stopPropagation();
         textarea.value = "";
         syncAutoGrowTextarea(textarea);
+        releaseEditLock();
         this.contentEl.focus({ preventScroll: true });
 
         return;
@@ -2644,6 +2695,12 @@ export class TimeburnView extends ItemView {
           lastTask.focus();
         }
       }
+    });
+
+    textarea.addEventListener("blur", () => {
+      this.runAfterPointerPress(() => {
+        void submit("blur");
+      });
     });
   }
 
