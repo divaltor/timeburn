@@ -7,6 +7,7 @@
   --tb-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --tb-input-font-size: 13.5px;
   --tb-checkbox-center: 7.5px;
+  --tb-footer-bottom-clearance: max(40px, var(--status-bar-scroll-padding, 40px));
   padding: 0;
   overflow: hidden;
   background-color: var(--background-primary);
@@ -15,6 +16,21 @@
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
+}
+
+/* Tablets have no desktop status bar or phone floating navbar—clear only the OS safe area. */
+body.is-tablet .workspace-leaf-content .view-content.tb-view-root {
+  --tb-footer-bottom-clearance: calc(
+    16px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))
+  );
+}
+
+/* Phones float the Obsidian bottom navigation bar over the view—clear both bar and safe area. */
+body.is-phone .workspace-leaf-content .view-content.tb-view-root {
+  --tb-footer-bottom-clearance: calc(
+    var(--navbar-height, 52px) + 8px +
+      max(16px, env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))
+  );
 }
 
 .tb-view-root:focus {
@@ -1254,7 +1270,7 @@
   grid-template-columns: minmax(44px, 15%) minmax(0, 1fr) minmax(44px, 15%);
   align-items: stretch;
   gap: 4px;
-  padding: 10px calc(var(--tb-col-x) - 8px) calc(16px + env(safe-area-inset-bottom, 0px));
+  padding: 10px calc(var(--tb-col-x) - 8px) var(--tb-footer-bottom-clearance);
   margin-top: auto;
   flex-shrink: 0;
   background-color: var(--background-primary);
@@ -1505,7 +1521,7 @@
   }
 
   .tb-col-footer {
-    padding: 8px calc(var(--tb-col-x) - 8px) calc(12px + env(safe-area-inset-bottom, 0px));
+    padding: 8px calc(var(--tb-col-x) - 8px) var(--tb-footer-bottom-clearance);
   }
 }
 
@@ -1541,7 +1557,6 @@
 
   .tb-col-footer {
     padding-top: 6px;
-    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   }
 }
 

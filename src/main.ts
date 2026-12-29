@@ -64,6 +64,7 @@ export default class TimeburnPlugin extends Plugin {
     this.addCommand({
       id: "open-planner",
       name: "Open planner",
+      icon: "calendar-range",
       callback: () => {
         void this.activateView();
       },
@@ -72,6 +73,7 @@ export default class TimeburnPlugin extends Plugin {
     this.addCommand({
       id: "jump-to-today",
       name: "Jump to today",
+      icon: "rotate-ccw",
       callback: async () => {
         const view = await this.activateView();
         view?.resetToToday();
@@ -83,6 +85,7 @@ export default class TimeburnPlugin extends Plugin {
       this.addCommand({
         id: `add-goal-${kind}`,
         name: `Add goal to ${label}`,
+        icon: "plus",
         callback: async () => {
           const view = await this.activateView();
           view?.focusQuickAdd(kind);
