@@ -133,7 +133,12 @@ export class TimeburnView extends ItemView {
   private lastSnapshots: ColumnSnapshot[] = [];
   private isRendering = false;
   private pendingRender = false;
-  private isEditingInline = false;
+  private activeInlineEdits = 0;
+  private activeMenus = 0;
+  private isPointerDown = false;
+  private pointerCleanup: (() => void) | null = null;
+  private pointerReleaseTimer: number | null = null;
+  private readonly deferredPointerActions: (() => void)[] = [];
   private liveRegionEl: HTMLElement | null = null;
   private lastRenderedDayKey = "";
   private lastLifetimeProgress = 0;
@@ -212,6 +217,17 @@ export class TimeburnView extends ItemView {
       this.handleViewKeydown(evt);
     });
 
+    this.registerDomEvent(
+      this.contentEl,
+      "pointerdown",
+      (evt) => {
+        if (evt.button !== 0) return;
+
+        this.beginPointerPress();
+      },
+      { capture: true },
+    );
+
     this.registerInterval(
       window.setInterval(() => {
         if (activeDocument.hidden) return;
@@ -242,6 +258,17 @@ export class TimeburnView extends ItemView {
       window.clearTimeout(this.refreshTimer);
       this.refreshTimer = null;
     }
+
+    if (this.pointerReleaseTimer !== null) {
+      window.clearTimeout(this.pointerReleaseTimer);
+      this.pointerReleaseTimer = null;
+    }
+
+    this.detachPointerListeners();
+    this.isPointerDown = false;
+    this.deferredPointerActions.length = 0;
+    this.activeInlineEdits = 0;
+    this.activeMenus = 0;
 
     const flushes = [...this.pendingFlushes];
     this.pendingFlushes.clear();
@@ -389,8 +416,100 @@ export class TimeburnView extends ItemView {
     }
   }
 
+  private isRefreshDeferred(): boolean {
+    return this.activeInlineEdits > 0 || this.isPointerDown || this.activeMenus > 0;
+  }
+
+  private flushDeferredRefresh(): void {
+    if (this.pendingRender && !this.isRefreshDeferred()) {
+      this.pendingRender = false;
+      void this.refresh();
+    }
+  }
+
+  private beginPointerPress(): void {
+    if (this.pointerReleaseTimer !== null) {
+      window.clearTimeout(this.pointerReleaseTimer);
+      this.pointerReleaseTimer = null;
+    }
+
+    this.detachPointerListeners();
+    this.isPointerDown = true;
+
+    const win = this.contentEl.ownerDocument.defaultView ?? window;
+
+    const onRelease = (): void => {
+      this.detachPointerListeners();
+      // Wait past the click dispatch that follows pointerup before running deferred blur/refresh work.
+      this.pointerReleaseTimer = window.setTimeout(() => {
+        this.pointerReleaseTimer = null;
+        this.finishPointerPress();
+      }, 0);
+    };
+
+    win.addEventListener("pointerup", onRelease, true);
+    win.addEventListener("pointercancel", onRelease, true);
+    win.addEventListener("dragend", onRelease, true);
+    win.addEventListener("blur", onRelease);
+
+    this.pointerCleanup = () => {
+      win.removeEventListener("pointerup", onRelease, true);
+      win.removeEventListener("pointercancel", onRelease, true);
+      win.removeEventListener("dragend", onRelease, true);
+      win.removeEventListener("blur", onRelease);
+    };
+  }
+
+  private detachPointerListeners(): void {
+    if (this.pointerCleanup !== null) {
+      this.pointerCleanup();
+      this.pointerCleanup = null;
+    }
+  }
+
+  private finishPointerPress(): void {
+    this.isPointerDown = false;
+
+    if (this.deferredPointerActions.length > 0) {
+      const actions = this.deferredPointerActions.splice(0);
+
+      for (const action of actions) {
+        action();
+      }
+    }
+
+    this.flushDeferredRefresh();
+  }
+
+  private runAfterPointerPress(action: () => void): void {
+    if (this.isPointerDown) {
+      this.deferredPointerActions.push(action);
+
+      return;
+    }
+
+    action();
+  }
+
+  private trackMenu(menu: Menu): Menu {
+    this.activeMenus += 1;
+    let closed = false;
+    menu.onHide(() => {
+      if (closed) return;
+
+      closed = true;
+      this.activeMenus = Math.max(0, this.activeMenus - 1);
+
+      if (this.pendingRender && !this.isRefreshDeferred()) {
+        this.scheduleRefresh();
+      }
+    });
+
+    return menu;
+  }
+
   private scheduleRefresh(): void {
-    if (this.isEditingInline) {
+    if (this.isRefreshDeferred()) {
       this.pendingRender = true;
 
       return;
@@ -407,7 +526,7 @@ export class TimeburnView extends ItemView {
   }
 
   async refresh(): Promise<void> {
-    if (this.isRendering || this.isEditingInline) {
+    if (this.isRendering || this.isRefreshDeferred()) {
       this.pendingRender = true;
 
       return;
@@ -422,11 +541,7 @@ export class TimeburnView extends ItemView {
       this.renderErrorState(error instanceof Error ? error.message : "Could not read planner notes.");
     } finally {
       this.isRendering = false;
-
-      if (this.pendingRender && !this.isEditingInline) {
-        this.pendingRender = false;
-        void this.refresh();
-      }
+      this.flushDeferredRefresh();
     }
   }
 
@@ -458,13 +573,14 @@ export class TimeburnView extends ItemView {
     });
   }
 
-  private finishInlineEditMode(shouldRefresh = true): void {
-    this.isEditingInline = false;
+  private finishInlineEditMode(options?: { refresh?: boolean }): void {
+    this.activeInlineEdits = Math.max(0, this.activeInlineEdits - 1);
 
-    if (shouldRefresh || this.pendingRender) {
-      this.pendingRender = false;
-      void this.refresh();
+    if (options?.refresh === true) {
+      this.pendingRender = true;
     }
+
+    this.flushDeferredRefresh();
   }
 
   private captureCurrentFocus(): FocusTarget | null {
@@ -691,14 +807,21 @@ export class TimeburnView extends ItemView {
   private async renderView(): Promise<void> {
     const now = new Date();
     const { settings } = this.plugin;
-    const focusToRestore = this.captureCurrentFocus();
-    this.pendingFocus = null;
-    const scrollState = this.captureScrollState();
 
     const visibleKinds = ALL_HORIZONS.filter((k) => settings.visibleHorizons[k]);
     const activeKinds: HorizonKind[] = visibleKinds.length > 0 ? visibleKinds : ["day"];
 
     const { snapshots, catchupTasks, yesterdayTarget, showCatchup } = await this.loadSnapshots(now, activeKinds);
+
+    if (this.isRefreshDeferred()) {
+      this.pendingRender = true;
+
+      return;
+    }
+
+    const focusToRestore = this.captureCurrentFocus();
+    this.pendingFocus = null;
+    const scrollState = this.captureScrollState();
 
     this.lastSnapshots = snapshots;
 
@@ -725,7 +848,7 @@ export class TimeburnView extends ItemView {
 
     const grid = shell.createDiv({
       cls: "tb-columns",
-      attr: { role: "region" },
+      attr: { role: "region", "aria-label": "Planner horizons" },
     });
 
     for (const snap of snapshots) {
@@ -752,7 +875,7 @@ export class TimeburnView extends ItemView {
 
     const bar = parent.createDiv({
       cls: "tb-topbar",
-      attr: { role: "toolbar" },
+      attr: { role: "toolbar", "aria-label": "Planner controls" },
     });
 
     const left = bar.createDiv({ cls: "tb-topbar-group tb-topbar-left" });
@@ -764,6 +887,7 @@ export class TimeburnView extends ItemView {
         text: `${this.activeTag} ×`,
         attr: {
           type: "button",
+          title: `Clear filter ${this.activeTag}`,
           "data-control-id": TAG_FILTER_CONTROL,
         },
       });
@@ -986,8 +1110,13 @@ export class TimeburnView extends ItemView {
       }, 10);
     });
 
+    let isFocused = false;
+
     textarea.addEventListener("focus", () => {
-      this.isEditingInline = true;
+      if (isFocused) return;
+
+      isFocused = true;
+      this.activeInlineEdits += 1;
     });
 
     textarea.addEventListener("input", () => {
@@ -1002,12 +1131,12 @@ export class TimeburnView extends ItemView {
     });
 
     textarea.addEventListener("blur", () => {
-      void persistNow().finally(() => {
-        this.isEditingInline = false;
+      const wasFocused = isFocused;
+      isFocused = false;
 
-        if (this.pendingRender) {
-          this.pendingRender = false;
-          void this.refresh();
+      void persistNow().finally(() => {
+        if (wasFocused) {
+          this.finishInlineEditMode();
         }
       });
     });
@@ -1157,6 +1286,7 @@ export class TimeburnView extends ItemView {
       cls: "tb-progress-track",
       attr: {
         role: "progressbar",
+        "aria-label": `${meta.title} progress`,
         "aria-valuemin": "0",
         "aria-valuemax": "100",
         "aria-valuenow": String(Math.round(meta.progress * 100)),
@@ -1225,7 +1355,7 @@ export class TimeburnView extends ItemView {
     }
 
     header.addEventListener("contextmenu", (evt) => {
-      const menu = new Menu();
+      const menu = this.trackMenu(new Menu());
       menu.addItem((item) =>
         item
           .setTitle("Open note")
@@ -1311,7 +1441,9 @@ export class TimeburnView extends ItemView {
     });
 
     moveAllBtn.addEventListener("click", () => {
-      void this.moveAllCatchupTasks(tasks, yesterdayTarget, todayTarget);
+      if (moveAllBtn.disabled) return;
+
+      void this.moveAllCatchupTasks(moveAllBtn, tasks, yesterdayTarget, todayTarget);
     });
 
     if (!this.catchupCollapsed) {
@@ -1326,25 +1458,61 @@ export class TimeburnView extends ItemView {
     }
   }
 
+  private async moveCatchupTask(
+    triggerBtn: HTMLButtonElement,
+    task: TimeburnTask,
+    sourceSection: SectionTarget | undefined,
+    columnTarget: TaskLocation,
+  ): Promise<void> {
+    triggerBtn.disabled = true;
+
+    try {
+      await this.plugin.store.moveTask(
+        { filePath: task.filePath, lineIndex: task.lineIndex, section: sourceSection },
+        columnTarget,
+      );
+      this.announce(`Moved "${task.text}" to today`);
+    } catch (error) {
+      console.error("Timeburn failed to move goal to today:", error);
+      new Notice("Could not move goal to today. Please try again.");
+    } finally {
+      if (triggerBtn.isConnected) {
+        triggerBtn.disabled = false;
+      }
+    }
+  }
+
   private async moveAllCatchupTasks(
+    triggerBtn: HTMLButtonElement,
     tasks: TimeburnTask[],
     yesterdayTarget: TaskLocation,
     todayTarget: TaskLocation,
   ): Promise<void> {
-    const ordered = tasks.toSorted((a, b) => b.lineIndex - a.lineIndex);
+    triggerBtn.disabled = true;
 
-    for (const task of ordered) {
-      await this.plugin.store.moveTask(
-        {
-          filePath: yesterdayTarget.filePath,
-          lineIndex: task.lineIndex,
-          section: yesterdayTarget.section,
-        },
-        todayTarget,
-      );
+    try {
+      const ordered = tasks.toSorted((a, b) => b.lineIndex - a.lineIndex);
+
+      for (const task of ordered) {
+        await this.plugin.store.moveTask(
+          {
+            filePath: yesterdayTarget.filePath,
+            lineIndex: task.lineIndex,
+            section: yesterdayTarget.section,
+          },
+          todayTarget,
+        );
+      }
+
+      this.announce(`Moved ${tasks.length} goals to today`);
+    } catch (error) {
+      console.error("Timeburn failed to move catch-up goals:", error);
+      new Notice("Could not move goals from yesterday. Please try again.");
+    } finally {
+      if (triggerBtn.isConnected) {
+        triggerBtn.disabled = false;
+      }
     }
-
-    this.announce(`Moved ${tasks.length} goals to today`);
   }
 
   private buildTaskRow(
@@ -1448,6 +1616,18 @@ export class TimeburnView extends ItemView {
 
   private buildTaskBody(row: HTMLElement, task: TimeburnTask, renderComp: Component): HTMLElement {
     const bodyWrap = row.createDiv({ cls: "tb-task-body" });
+    this.populateTaskBody(bodyWrap, task, renderComp);
+
+    bodyWrap.addEventListener("click", (evt) => {
+      if (!isDomHtmlElement(evt.target) || evt.target.closest("a, button") !== null) return;
+
+      this.startInlineEdit(row, bodyWrap, task);
+    });
+
+    return bodyWrap;
+  }
+
+  private populateTaskBody(bodyWrap: HTMLElement, task: TimeburnTask, renderComp: Component): void {
     const { body, trailingTags } = splitTrailingTags(task.text);
 
     const textEl = bodyWrap.createDiv({ cls: "tb-task-text" });
@@ -1475,14 +1655,6 @@ export class TimeburnView extends ItemView {
         });
       }
     }
-
-    bodyWrap.addEventListener("click", (evt) => {
-      if (!isDomHtmlElement(evt.target) || evt.target.closest("a, button") !== null) return;
-
-      this.startInlineEdit(row, bodyWrap, task);
-    });
-
-    return bodyWrap;
   }
 
   private buildTaskActions(
@@ -1507,11 +1679,10 @@ export class TimeburnView extends ItemView {
       setIcon(moveBtn, "arrow-down");
       moveBtn.addEventListener("click", (evt) => {
         evt.stopPropagation();
-        this.announce(`Moved "${task.text}" to today`);
-        void this.plugin.store.moveTask(
-          { filePath: task.filePath, lineIndex: task.lineIndex, section: sourceSection },
-          columnTarget,
-        );
+
+        if (moveBtn.disabled) return;
+
+        void this.moveCatchupTask(moveBtn, task, sourceSection, columnTarget);
       });
     }
 
@@ -1756,10 +1927,13 @@ export class TimeburnView extends ItemView {
     ];
 
     const idx = focusables.indexOf(currentRow);
+    const nextIdx = idx + delta;
 
-    if (idx === -1) return;
+    if (idx === -1 || nextIdx < 0 || nextIdx >= focusables.length) return;
 
-    focusables.at(idx + delta)?.focus();
+    const nextEl = focusables[nextIdx];
+    nextEl?.focus();
+    nextEl?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
   private moveFocusHorizontally(currentEl: HTMLElement, delta: 1 | -1): void {
@@ -1768,7 +1942,12 @@ export class TimeburnView extends ItemView {
 
     if (currentCol === null) return;
 
-    const targetCol = cols.at(cols.indexOf(currentCol) + delta);
+    const currentIdx = cols.indexOf(currentCol);
+    const nextIdx = currentIdx + delta;
+
+    if (currentIdx === -1 || nextIdx < 0 || nextIdx >= cols.length) return;
+
+    const targetCol = cols[nextIdx];
 
     if (targetCol === undefined) return;
 
@@ -1788,7 +1967,12 @@ export class TimeburnView extends ItemView {
     if (list === null) return;
 
     const rows = [...list.querySelectorAll<HTMLElement>(TASK_SELECTOR)];
-    const swapWith = rows.at(rows.indexOf(row) + delta);
+    const currentIdx = rows.indexOf(row);
+    const nextIdx = currentIdx + delta;
+
+    if (currentIdx === -1 || nextIdx < 0 || nextIdx >= rows.length) return;
+
+    const swapWith = rows[nextIdx];
     const neighborLineStr = swapWith?.dataset.line;
 
     if (neighborLineStr === undefined) return;
@@ -1815,10 +1999,11 @@ export class TimeburnView extends ItemView {
     if (snapshots.length < 2) return;
 
     const currentIdx = sourceKind === "catchup" ? 0 : snapshots.findIndex((s) => s.meta.kind === sourceKind);
+    const nextIdx = currentIdx + delta;
 
-    if (currentIdx === -1) return;
+    if (currentIdx === -1 || nextIdx < 0 || nextIdx >= snapshots.length) return;
 
-    const targetSnap = snapshots.at(currentIdx + delta);
+    const targetSnap = snapshots[nextIdx];
 
     if (targetSnap === undefined) return;
 
@@ -1842,7 +2027,7 @@ export class TimeburnView extends ItemView {
   }
 
   private createTaskStatusMenu(task: TimeburnTask): Menu {
-    const menu = new Menu().setUseNativeMenu(false).setNoIcon();
+    const menu = this.trackMenu(new Menu().setUseNativeMenu(false).setNoIcon());
     const currentMark = task.status === "X" ? "x" : task.status;
     let lastGroup: string | null = null;
 
@@ -1909,7 +2094,7 @@ export class TimeburnView extends ItemView {
   private startInlineEdit(row: HTMLElement, bodyWrap: HTMLElement, task: TimeburnTask): void {
     if (bodyWrap.hasClass(EDITING_CLASS)) return;
 
-    this.isEditingInline = true;
+    this.activeInlineEdits += 1;
     row.addClass(EDITING_CLASS);
     bodyWrap.addClass(EDITING_CLASS);
     bodyWrap.empty();
@@ -1958,46 +2143,59 @@ export class TimeburnView extends ItemView {
       syncAutoGrowTextarea(textarea);
     });
 
-    const cleanup = () => {
+    const restoreBody = (text: string) => {
       wikilinkSuggest.destroy();
       row.removeClass(EDITING_CLASS);
+      bodyWrap.removeClass(EDITING_CLASS);
+      bodyWrap.empty();
+
+      if (text.length > 0 && this.renderComponent !== null) {
+        this.populateTaskBody(bodyWrap, { ...task, text }, this.renderComponent);
+      }
     };
 
-    const commit = async () => {
+    const commit = async (source: "keyboard" | "blur") => {
       if (finished) return;
       finished = true;
-      cleanup();
 
       const nextValue = textarea.value.replaceAll(/\r?\n/gu, " ").trim();
-      this.pendingFocus = {
-        type: "task",
-        filePath: task.filePath,
-        lineIndex: task.lineIndex,
-      };
+      const previousText = task.text;
+      const didChange = nextValue !== previousText;
 
-      if (nextValue !== task.text) {
+      if (didChange) {
+        task.text = nextValue;
+      }
+
+      restoreBody(nextValue);
+
+      if (source === "keyboard" && row.isConnected) {
+        row.focus();
+      }
+
+      if (didChange) {
         try {
           await this.plugin.store.updateTask(task.filePath, task.lineIndex, nextValue);
           this.announce(nextValue.length > 0 ? `Updated goal: ${nextValue}` : "Deleted goal");
         } catch (error) {
+          task.text = previousText;
           console.error("Timeburn failed to update goal:", error);
           new Notice("Could not update goal. Please try again.");
         }
       }
 
-      this.finishInlineEditMode(true);
+      this.finishInlineEditMode({ refresh: didChange });
     };
 
     const cancel = () => {
       if (finished) return;
       finished = true;
-      cleanup();
-      this.pendingFocus = {
-        type: "task",
-        filePath: task.filePath,
-        lineIndex: task.lineIndex,
-      };
-      this.finishInlineEditMode(true);
+      restoreBody(task.text);
+
+      if (row.isConnected) {
+        row.focus();
+      }
+
+      this.finishInlineEditMode();
     };
 
     textarea.addEventListener("keydown", (evt) => {
@@ -2006,7 +2204,7 @@ export class TimeburnView extends ItemView {
       if (evt.key === "Enter") {
         evt.preventDefault();
         evt.stopPropagation();
-        void commit();
+        void commit("keyboard");
       } else if (evt.key === "Escape") {
         evt.preventDefault();
         evt.stopPropagation();
@@ -2014,7 +2212,9 @@ export class TimeburnView extends ItemView {
       }
     });
     textarea.addEventListener("blur", () => {
-      void commit();
+      this.runAfterPointerPress(() => {
+        void commit("blur");
+      });
     });
 
     textarea.focus();
@@ -2030,6 +2230,8 @@ export class TimeburnView extends ItemView {
       return;
     }
 
+    this.activeInlineEdits += 1;
+
     const nextDepth = Math.min(parentTask.depth + 1, 4);
     const draftRow = createDiv({ cls: "tb-task is-subtask tb-subtask-draft" });
     draftRow.setCssProps({ "--tb-depth": String(nextDepth) });
@@ -2039,6 +2241,7 @@ export class TimeburnView extends ItemView {
       cls: "tb-inline-edit tb-subtask-add-input",
       attr: {
         rows: "1",
+        "aria-label": `Add subtask to ${parentTask.text}`,
         placeholder: "Add subtask…",
         enterkeyhint: "done",
         autocomplete: "off",
@@ -2078,10 +2281,15 @@ export class TimeburnView extends ItemView {
       finished = true;
       wikilinkSuggest.destroy();
       draftRow.remove();
-      parentRow.focus();
+
+      if (parentRow.isConnected) {
+        parentRow.focus();
+      }
+
+      this.finishInlineEditMode();
     };
 
-    const commit = async () => {
+    const commit = async (source: "keyboard" | "blur") => {
       if (finished) return;
 
       finished = true;
@@ -2090,18 +2298,34 @@ export class TimeburnView extends ItemView {
       draftRow.remove();
 
       if (rawValue.length === 0) {
-        parentRow.focus();
+        if (source === "keyboard" && parentRow.isConnected) {
+          parentRow.focus();
+        }
+
+        this.finishInlineEditMode();
 
         return;
       }
 
       const { status, text } = parseLeadingStatusPrefix(rawValue);
-      const insertedLine = await this.plugin.store.addSubtask(parentTask.filePath, parentTask.lineIndex, text, status);
+      let insertedLine: number | null = null;
+
+      try {
+        insertedLine = await this.plugin.store.addSubtask(parentTask.filePath, parentTask.lineIndex, text, status);
+      } catch (error) {
+        console.error("Timeburn failed to add subtask:", error);
+        new Notice("Could not add subtask. Please try again.");
+      }
 
       if (insertedLine !== null) {
-        this.pendingFocus = { type: "task", filePath: parentTask.filePath, lineIndex: insertedLine };
+        if (source === "keyboard") {
+          this.pendingFocus = { type: "task", filePath: parentTask.filePath, lineIndex: insertedLine };
+        }
+
         this.announce(`Added subtask: ${text}`);
       }
+
+      this.finishInlineEditMode({ refresh: insertedLine !== null });
     };
 
     textarea.addEventListener("keydown", (evt) => {
@@ -2110,7 +2334,7 @@ export class TimeburnView extends ItemView {
       if (evt.key === "Enter") {
         evt.preventDefault();
         evt.stopPropagation();
-        void commit();
+        void commit("keyboard");
       } else if (evt.key === "Escape") {
         evt.preventDefault();
         evt.stopPropagation();
@@ -2118,7 +2342,9 @@ export class TimeburnView extends ItemView {
       }
     });
     textarea.addEventListener("blur", () => {
-      void commit();
+      this.runAfterPointerPress(() => {
+        void commit("blur");
+      });
     });
 
     textarea.focus();
@@ -2132,7 +2358,7 @@ export class TimeburnView extends ItemView {
   ): Menu {
     const now = new Date();
     const { store } = this.plugin;
-    const menu = new Menu();
+    const menu = this.trackMenu(new Menu());
 
     menu.addItem((item) =>
       item

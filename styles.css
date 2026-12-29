@@ -517,7 +517,7 @@ body.is-phone .workspace-leaf-content .view-content.tb-view-root {
   justify-content: space-between;
   gap: 8px;
   padding: 0 var(--tb-col-x);
-  margin-bottom: 20px;
+  margin-bottom: 16px;
   flex-shrink: 0;
 }
 
@@ -585,7 +585,7 @@ body.is-phone .workspace-leaf-content .view-content.tb-view-root {
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  padding: 0 calc(var(--tb-col-x) - var(--tb-row-x)) 16px;
+  padding: 4px calc(var(--tb-col-x) - var(--tb-row-x)) 16px;
   scroll-padding-block: 16px;
 }
 
@@ -663,6 +663,7 @@ body.is-phone .workspace-leaf-content .view-content.tb-view-root {
   gap: 4px;
   font-size: 12.5px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--text-normal);
   transition:
     opacity 140ms var(--tb-ease-out),
@@ -1447,7 +1448,7 @@ body.is-phone .workspace-leaf-content .view-content.tb-view-root {
   }
 
   .tb-col-header {
-    margin-bottom: 16px;
+    margin-bottom: 12px;
   }
 
   .workspace-leaf-content .tb-view-root .tb-col-header--day h2.tb-col-title {
@@ -1542,7 +1543,7 @@ body.is-phone .workspace-leaf-content .view-content.tb-view-root {
   }
 
   .tb-col-header {
-    margin-bottom: 10px;
+    margin-bottom: 6px;
   }
 
   .tb-notes-area {
@@ -1731,13 +1732,6 @@ body.is-phone .workspace-leaf-content .view-content.tb-view-root {
     transform: none;
   }
 
-  .workspace-leaf-content .view-content.tb-view-root button,
-  .tb-column,
-  .tb-task,
-  .tb-task-actions,
-  .tb-ghost-checkbox,
-  .tb-quick-add-label,
-  .tb-notes-area,
   .tb-progress-fill,
   .tb-timeline-seg-fill {
     transition: none;
@@ -1952,7 +1946,7 @@ body.is-phone .workspace-leaf-content .view-content.tb-view-root {
 }
 
 .setting-item-control .tb-settings-horizon-pills button.tb-settings-horizon-pill:focus-visible {
-  outline: 2px solid var(--interactive-accent);
+  outline: 2px solid var(--text-muted);
   outline-offset: 2px;
 }
 
@@ -2006,10 +2000,6 @@ body.is-phone .workspace-leaf-content .view-content.tb-view-root {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .setting-item-control .tb-settings-horizon-pills button.tb-settings-horizon-pill {
-    transition: none;
-  }
-
   .setting-item-control .tb-settings-horizon-pills button.tb-settings-horizon-pill:active:not(:disabled) {
     transform: none;
   }
