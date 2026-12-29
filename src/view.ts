@@ -36,6 +36,7 @@ const DROP_TARGET_CLASS = "is-drop-target";
 const MEASURING_CLASS = "is-measuring";
 const EDITING_CLASS = "is-editing";
 const TAG_FILTER_CONTROL = "tag-filter";
+const BRAND_TITLE_ID = "tb-brand-title";
 const NOTES_EDIT_TYPE = "notes-edit";
 
 interface DragPayload {
@@ -848,7 +849,7 @@ export class TimeburnView extends ItemView {
 
     const grid = shell.createDiv({
       cls: "tb-columns",
-      attr: { role: "region", "aria-label": "Planner horizons" },
+      attr: { role: "region", "aria-labelledby": BRAND_TITLE_ID },
     });
 
     for (const snap of snapshots) {
@@ -875,11 +876,11 @@ export class TimeburnView extends ItemView {
 
     const bar = parent.createDiv({
       cls: "tb-topbar",
-      attr: { role: "toolbar", "aria-label": "Planner controls" },
+      attr: { role: "toolbar", "aria-labelledby": BRAND_TITLE_ID },
     });
 
     const left = bar.createDiv({ cls: "tb-topbar-group tb-topbar-left" });
-    left.createSpan({ cls: "tb-brand", text: "Timeburn" });
+    left.createSpan({ cls: "tb-brand", text: "Timeburn", attr: { id: BRAND_TITLE_ID } });
 
     if (this.activeTag !== null) {
       const clearTagBtn = left.createEl("button", {
@@ -887,7 +888,6 @@ export class TimeburnView extends ItemView {
         text: `${this.activeTag} ×`,
         attr: {
           type: "button",
-          title: `Clear filter ${this.activeTag}`,
           "data-control-id": TAG_FILTER_CONTROL,
         },
       });
@@ -994,7 +994,7 @@ export class TimeburnView extends ItemView {
     const targetLoc = this.columnTaskLocation(meta);
     this.wireColumnDropTarget(col, targetLoc);
 
-    this.buildProgressStripe(col, meta, tasks);
+    this.buildProgressStripe(col, meta, tasks, headingId);
     this.buildColumnHeader(col, meta, headingId);
 
     const scrollArea = col.createDiv({
@@ -1279,14 +1279,19 @@ export class TimeburnView extends ItemView {
     fill.setCssProps({ "--tb-fill": String(timeline.progress) });
   }
 
-  private buildProgressStripe(col: HTMLElement, meta: HorizonColumnMeta, allTasks: TimeburnTask[]): void {
+  private buildProgressStripe(
+    col: HTMLElement,
+    meta: HorizonColumnMeta,
+    allTasks: TimeburnTask[],
+    headingId: string,
+  ): void {
     const row = col.createDiv({ cls: "tb-progress-row" });
 
     const track = row.createDiv({
       cls: "tb-progress-track",
       attr: {
         role: "progressbar",
-        "aria-label": `${meta.title} progress`,
+        "aria-labelledby": headingId,
         "aria-valuemin": "0",
         "aria-valuemax": "100",
         "aria-valuenow": String(Math.round(meta.progress * 100)),
@@ -2237,11 +2242,18 @@ export class TimeburnView extends ItemView {
     draftRow.setCssProps({ "--tb-depth": String(nextDepth) });
     draftRow.createDiv({ cls: "tb-ghost-checkbox", attr: { "aria-hidden": "true" } });
 
+    const subtaskId = `tb-subtask-${parentTask.lineIndex}`;
+    draftRow.createEl("label", {
+      cls: SR_ONLY_CLASS,
+      text: `Add subtask to ${parentTask.text}`,
+      attr: { for: subtaskId },
+    });
+
     const textarea = draftRow.createEl("textarea", {
       cls: "tb-inline-edit tb-subtask-add-input",
       attr: {
+        id: subtaskId,
         rows: "1",
-        "aria-label": `Add subtask to ${parentTask.text}`,
         placeholder: "Add subtask…",
         enterkeyhint: "done",
         autocomplete: "off",

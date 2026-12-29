@@ -7,6 +7,7 @@
 5. Don't run `test` unless you change code related to those tests.
 6. Don't use `git stash` mid-session; other agents or the user can edit files at the same time.
 7. Before writing or proposing tests, read `TESTING.md` and pass its admission gate.
+8. Never set `aria-label` on Obsidian DOM elements unless a visual hover tooltip is explicitly wanted—Obsidian turns every `aria-label` into a floating hover tooltip. Use `aria-labelledby` or `.tb-sr-only` (`<label>` / `<span>`) for screen-reader names instead.
 
 ## Communication
 

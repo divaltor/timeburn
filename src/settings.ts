@@ -273,10 +273,12 @@ export class TimeburnSettingTab extends PluginSettingTab {
 
   private renderVisibleColumnsRow(setting: Setting): void {
     setting.settingEl.addClass("tb-columns-setting");
+    const labelId = "tb-visible-columns-label";
+    setting.nameEl.setAttr("id", labelId);
 
     const groupEl = setting.controlEl.createDiv({
       cls: "tb-settings-horizon-pills",
-      attr: { role: "group", "aria-label": "Visible columns" },
+      attr: { role: "group", "aria-labelledby": labelId },
     });
 
     const buttons = new Map<HorizonKind, HTMLButtonElement>();
