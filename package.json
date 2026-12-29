@@ -8,10 +8,12 @@
     "url": "https://github.com/divaltor/timeburn.git"
   },
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
     "dev": "bun run scripts/build.ts --watch",
     "build": "bun check --no-script && bun run scripts/build.ts --prod",
     "typecheck": "bun check --no-script",
-    "lint": "bun lint --no-script && bun fmt --check",
+    "lint:obsidian": "eslint src --max-warnings 0",
+    "lint": "bun lint --no-script && bun fmt --check && bun run lint:obsidian && bun run scripts/check-obsidian.ts",
     "format": "bun fmt",
     "test": "bun test",
     "verify": "bun run typecheck && bun run lint && bun test && bun run scripts/build.ts --prod"
@@ -34,6 +36,7 @@
   "devDependencies": {
     "@interfere/landmines": "0.1.1",
     "@types/bun": "1.5.0",
+    "eslint": "9.39.5",
     "eslint-plugin-github": "6.1.2",
     "eslint-plugin-obsidianmd": "0.6.0",
     "eslint-plugin-sonarjs": "4.2.3",

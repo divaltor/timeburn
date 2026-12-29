@@ -1349,12 +1349,6 @@
 
 /* ── Task Status Menu (DOM Menu with Minimal-matched icons) ──────────────── */
 
-.menu .menu-item:has(.tb-status-menu-item) .menu-item-title {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-}
-
 .menu .tb-status-menu-item {
   display: flex;
   align-items: center;

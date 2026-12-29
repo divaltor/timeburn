@@ -54,7 +54,7 @@ export default defineConfig({
     antiSlop,
   ],
   options: { typeAware: true },
-  ignorePatterns: [...(core.ignorePatterns ?? []), "main.js", "oxlint.config.ts"],
+  ignorePatterns: [...(core.ignorePatterns ?? []), "main.js", "oxlint.config.ts", "eslint.config.mjs"],
   jsPlugins: [
     ...nonReactJsPlugins.jsPlugins,
     { name: "landmines-testing", specifier: "@interfere/landmines/testing" },

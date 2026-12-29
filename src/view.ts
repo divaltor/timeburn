@@ -79,8 +79,16 @@ function parseHorizonKind(value: string | undefined): HorizonKind | undefined {
   return ALL_HORIZONS.find((kind) => kind === value);
 }
 
+function isDomNode(value: EventTarget | null): value is Node {
+  return value !== null && "nodeType" in value;
+}
+
+function isDomHtmlElement(value: EventTarget | null): value is HTMLElement {
+  return isDomNode(value) && value.nodeType === 1 && "dataset" in value && "closest" in value;
+}
+
 function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
+  if (!isDomHtmlElement(target)) return false;
 
   if (target.isContentEditable) return true;
 
@@ -472,7 +480,7 @@ export class TimeburnView extends ItemView {
 
     const active = activeDocument.activeElement;
 
-    if (!(active instanceof HTMLElement) || !this.contentEl.contains(active)) {
+    if (!isDomHtmlElement(active) || !this.contentEl.contains(active)) {
       return null;
     }
 
@@ -1497,9 +1505,7 @@ export class TimeburnView extends ItemView {
     }
 
     bodyWrap.addEventListener("click", (evt) => {
-      const target = evt.target instanceof HTMLElement ? evt.target : null;
-
-      if (target === null || target.closest("a, button") !== null) return;
+      if (!isDomHtmlElement(evt.target) || evt.target.closest("a, button") !== null) return;
 
       this.startInlineEdit(row, bodyWrap, task);
     });
@@ -2552,9 +2558,7 @@ export class TimeburnView extends ItemView {
     });
 
     col.addEventListener("dragleave", (evt) => {
-      const related = evt.relatedTarget instanceof Node ? evt.relatedTarget : null;
-
-      if (related !== null && col.contains(related)) return;
+      if (isDomNode(evt.relatedTarget) && col.contains(evt.relatedTarget)) return;
 
       col.removeClass(DROP_TARGET_CLASS);
     });

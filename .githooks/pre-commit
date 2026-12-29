@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+set -eu
+
+export PATH="$HOME/.bun/bin:$PATH"
+
+bun run typecheck
+bun run lint
+bun test
