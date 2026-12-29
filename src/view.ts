@@ -1,4 +1,4 @@
-import { Component, ItemView, MarkdownRenderer, Menu, Notice, normalizePath, setIcon } from "obsidian";
+import { Component, ItemView, MarkdownRenderer, Menu, Notice, Platform, normalizePath, setIcon } from "obsidian";
 import type { TAbstractFile, WorkspaceLeaf } from "obsidian";
 import { createDefaultOffsets, formatIsoDate, getTimelineModel, normalizeFolderPath } from "./dates";
 import type TimeburnPlugin from "./main";
@@ -56,14 +56,6 @@ type FocusTarget =
   | { type: "task"; filePath: string; lineIndex: number }
   | { type: typeof NOTES_EDIT_TYPE; kind: HorizonKind }
   | { type: "control"; controlId: string };
-
-const HORIZON_SHORT_LABEL: Record<HorizonKind, string> = {
-  day: "Day",
-  week: "Week",
-  month: "Month",
-  year: "Year",
-  lifetime: "Life",
-};
 
 const HORIZON_BY_DIGIT: Record<string, HorizonKind> = {
   "1": "day",
@@ -553,9 +545,14 @@ export class TimeburnView extends ItemView {
     if (target === null) return;
 
     if (target.type === "quick-add") {
-      this.contentEl
-        .querySelector<HTMLTextAreaElement>(`${QUICK_ADD_SELECTOR}[data-horizon="${target.kind}"]`)
-        ?.focus();
+      const input = this.contentEl.querySelector<HTMLTextAreaElement>(
+        `${QUICK_ADD_SELECTOR}[data-horizon="${target.kind}"]`,
+      );
+
+      if (input !== null) {
+        input.scrollIntoView({ block: "nearest", inline: "nearest" });
+        input.focus();
+      }
 
       return;
     }
@@ -566,6 +563,7 @@ export class TimeburnView extends ItemView {
       );
 
       if (textarea !== null) {
+        textarea.scrollIntoView({ block: "nearest", inline: "nearest" });
         textarea.focus();
         textarea.setSelectionRange(textarea.value.length, textarea.value.length);
       }
@@ -807,35 +805,6 @@ export class TimeburnView extends ItemView {
 
       todayBtn.addEventListener("click", () => {
         this.resetToToday();
-      });
-    }
-
-    const toggles = right.createDiv({
-      cls: "tb-topbar-group tb-horizon-toggles",
-      attr: { role: "group" },
-    });
-
-    for (const kind of ALL_HORIZONS) {
-      const isVisible = settings.visibleHorizons[kind];
-
-      const btn = toggles.createEl("button", {
-        cls: `tb-horizon-toggle ${isVisible ? "is-visible" : ""}`,
-        text: HORIZON_SHORT_LABEL[kind],
-        attr: {
-          type: "button",
-          "aria-pressed": String(isVisible),
-          "data-control-id": `toggle-${kind}`,
-        },
-      });
-
-      btn.addEventListener("click", () => {
-        const visibleCount = ALL_HORIZONS.filter((k) => settings.visibleHorizons[k]).length;
-
-        if (isVisible && visibleCount <= 1) return;
-
-        settings.visibleHorizons[kind] = !isVisible;
-        this.pendingFocus = { type: "control", controlId: `toggle-${kind}` };
-        void this.plugin.saveSettings();
       });
     }
 
@@ -1395,13 +1364,16 @@ export class TimeburnView extends ItemView {
       attr: {
         role: "listitem",
         tabindex: "0",
-        draggable: "true",
         "data-file": task.filePath,
         "data-line": String(task.lineIndex),
         "data-horizon": sourceKind,
         "data-task": task.status,
       },
     });
+
+    if (Platform.isDesktop) {
+      row.setAttr("draggable", "true");
+    }
 
     if (clampedDepth > 0) {
       row.setCssProps({ "--tb-depth": String(clampedDepth) });
@@ -1571,6 +1543,8 @@ export class TimeburnView extends ItemView {
     sourceSection: SectionTarget | undefined,
     columnTarget: TaskLocation,
   ): void {
+    if (!Platform.isDesktop) return;
+
     row.addEventListener("dragstart", (evt) => {
       this.dragPayload = {
         filePath: task.filePath,
@@ -1798,6 +1772,7 @@ export class TimeburnView extends ItemView {
 
     if (targetCol === undefined) return;
 
+    targetCol.scrollIntoView({ block: "nearest", inline: "nearest" });
     const firstTask = targetCol.querySelector<HTMLElement>(TASK_SELECTOR);
 
     if (firstTask === null) {

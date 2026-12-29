@@ -1,9 +1,17 @@
 import { PluginSettingTab } from "obsidian";
-import type { App, SettingDefinitionItem } from "obsidian";
+import type { App, Setting, SettingDefinitionItem } from "obsidian";
 import { normalizeFolderPath, resolveHorizonPath } from "./dates";
 import type TimeburnPlugin from "./main";
-import { DEFAULT_SETTINGS } from "./types";
+import { ALL_HORIZONS, DEFAULT_SETTINGS } from "./types";
 import type { HorizonKind } from "./types";
+
+const HORIZON_PILLS: readonly { kind: HorizonKind; label: string }[] = [
+  { kind: "day", label: "Day" },
+  { kind: "week", label: "Week" },
+  { kind: "month", label: "Month" },
+  { kind: "year", label: "Year" },
+  { kind: "lifetime", label: "Life" },
+];
 
 type SettingControlKey =
   | "weeklyNotesFolder"
@@ -163,6 +171,15 @@ export class TimeburnSettingTab extends PluginSettingTab {
         heading: "Planning",
         items: [
           {
+            id: "visibleHorizons",
+            name: "Visible columns",
+            desc: "Choose which horizons appear in the planner.",
+            aliases: ["Day", "Week", "Month", "Year", "Lifetime", "horizons", "panes"],
+            render: (setting) => {
+              this.renderVisibleColumnsRow(setting);
+            },
+          },
+          {
             name: "Show inline notes editor",
             desc: "Show a borderless inline Markdown notes area below the separator in each column.",
             control: {
@@ -244,6 +261,63 @@ export class TimeburnSettingTab extends PluginSettingTab {
     if (shouldRefreshDom) {
       this.refreshDomState();
     }
+  }
+
+  private isLastVisibleHorizon(kind: HorizonKind): boolean {
+    const { visibleHorizons } = this.plugin.settings;
+
+    if (!visibleHorizons[kind]) return false;
+
+    return ALL_HORIZONS.filter((horizon) => visibleHorizons[horizon]).length <= 1;
+  }
+
+  private renderVisibleColumnsRow(setting: Setting): void {
+    setting.settingEl.addClass("tb-columns-setting");
+
+    const groupEl = setting.controlEl.createDiv({
+      cls: "tb-settings-horizon-pills",
+      attr: { role: "group", "aria-label": "Visible columns" },
+    });
+
+    const buttons = new Map<HorizonKind, HTMLButtonElement>();
+
+    const syncButtons = (): void => {
+      const { visibleHorizons } = this.plugin.settings;
+
+      for (const { kind } of HORIZON_PILLS) {
+        const btn = buttons.get(kind);
+
+        if (btn !== undefined) {
+          const isVisible = visibleHorizons[kind];
+          btn.toggleClass("is-visible", isVisible);
+          btn.setAttr("aria-pressed", String(isVisible));
+          btn.disabled = this.isLastVisibleHorizon(kind);
+        }
+      }
+    };
+
+    for (const { kind, label } of HORIZON_PILLS) {
+      const btn = groupEl.createEl("button", {
+        cls: "tb-settings-horizon-pill",
+        text: label,
+        attr: { type: "button" },
+      });
+
+      btn.addEventListener("click", () => {
+        const { visibleHorizons } = this.plugin.settings;
+        const nextVisible = !visibleHorizons[kind];
+
+        if (!nextVisible && this.isLastVisibleHorizon(kind)) return;
+
+        visibleHorizons[kind] = nextVisible;
+        syncButtons();
+        void this.plugin.saveSettings();
+      });
+
+      buttons.set(kind, btn);
+    }
+
+    syncButtons();
   }
 
   private applySettingValue(key: SettingControlKey, value: SettingControlValue): boolean {

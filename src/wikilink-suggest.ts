@@ -219,22 +219,36 @@ export function attachWikilinkSuggest(
     if (popoverEl === null) return;
 
     const rect = textarea.getBoundingClientRect();
-    const width = Math.max(MIN_POPOVER_WIDTH, Math.min(MAX_POPOVER_WIDTH, Math.round(rect.width)));
-    const maxLeft = Math.max(VIEWPORT_MARGIN, win.innerWidth - width - VIEWPORT_MARGIN);
-    const left = Math.max(VIEWPORT_MARGIN, Math.min(Math.round(rect.left), maxLeft));
+    const vv = win.visualViewport;
+    const viewportLeft = vv?.offsetLeft ?? 0;
+    const viewportTop = vv?.offsetTop ?? 0;
+    const viewportWidth = vv?.width ?? win.innerWidth;
+    const viewportHeight = vv?.height ?? win.innerHeight;
+    const viewportBottom = viewportTop + viewportHeight;
+
+    const maxWidth = Math.max(160, Math.floor(viewportWidth - VIEWPORT_MARGIN * 2));
+    const width = Math.min(maxWidth, Math.max(MIN_POPOVER_WIDTH, Math.min(MAX_POPOVER_WIDTH, Math.round(rect.width))));
+    const minLeft = viewportLeft + VIEWPORT_MARGIN;
+    const maxLeft = Math.max(minLeft, viewportLeft + viewportWidth - width - VIEWPORT_MARGIN);
+    const left = Math.max(minLeft, Math.min(Math.round(rect.left), maxLeft));
 
     const popoverHeight = popoverEl.offsetHeight || 220;
-    const spaceBelow = win.innerHeight - rect.bottom - VIEWPORT_MARGIN;
-    const fitsBelow = spaceBelow >= Math.min(popoverHeight, 160);
+    const spaceBelow = viewportBottom - rect.bottom - VIEWPORT_MARGIN;
+    const spaceAbove = rect.top - viewportTop - VIEWPORT_MARGIN;
+    const fitsBelow = spaceBelow >= Math.min(popoverHeight, 160) || spaceBelow >= spaceAbove;
+    const availableSpace = fitsBelow ? spaceBelow : spaceAbove;
+    const maxHeight = Math.max(120, Math.min(260, Math.floor(availableSpace - 4)));
+    const effectiveHeight = Math.min(popoverHeight, maxHeight);
 
     const top = fitsBelow
       ? Math.round(rect.bottom + 4)
-      : Math.max(VIEWPORT_MARGIN, Math.round(rect.top - popoverHeight - 4));
+      : Math.max(Math.round(viewportTop + VIEWPORT_MARGIN), Math.round(rect.top - effectiveHeight - 4));
 
     popoverEl.setCssProps({
       "--tb-suggest-left": `${left}px`,
       "--tb-suggest-top": `${top}px`,
       "--tb-suggest-width": `${width}px`,
+      "--tb-suggest-max-height": `${maxHeight}px`,
     });
   };
 
@@ -244,9 +258,9 @@ export function attachWikilinkSuggest(
         cls: "suggestion-container tb-wikilink-suggest",
       });
 
-      // Prevent clicking a suggestion from blurring the textarea before click fires.
+      // Prevent clicking a suggestion from blurring the textarea before click fires without blocking touch scroll.
       popoverEl.addEventListener("pointerdown", (evt) => {
-        evt.preventDefault();
+        if (evt.pointerType === "mouse") evt.preventDefault();
       });
       popoverEl.addEventListener("mousedown", (evt) => {
         evt.preventDefault();
@@ -393,6 +407,11 @@ export function attachWikilinkSuggest(
 
   const resizeObserver = new ResizeObserver(onViewportChange);
   resizeObserver.observe(textarea);
+  resizeObserver.observe(doc.documentElement);
+  // oxlint-disable-next-line github/prefer-observers -- VisualViewport is not an Element and cannot be observed by ResizeObserver.
+  win.visualViewport?.addEventListener("resize", onViewportChange);
+  // oxlint-disable-next-line github/prefer-observers -- VisualViewport scroll tracks iOS software keyboard panning and has no observer API.
+  win.visualViewport?.addEventListener("scroll", onViewportChange);
 
   textarea.setAttr("aria-autocomplete", "list");
   textarea.setAttr("aria-expanded", "false");
@@ -408,6 +427,8 @@ export function attachWikilinkSuggest(
     destroyed = true;
     close();
     resizeObserver.disconnect();
+    win.visualViewport?.removeEventListener("resize", onViewportChange);
+    win.visualViewport?.removeEventListener("scroll", onViewportChange);
     textarea.removeEventListener("input", onInput);
     textarea.removeEventListener("keyup", onKeyup);
     textarea.removeEventListener("click", onClick);
