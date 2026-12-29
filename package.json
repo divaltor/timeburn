@@ -8,7 +8,7 @@
     "url": "https://github.com/divaltor/timeburn.git"
   },
   "scripts": {
-    "prepare": "git config core.hooksPath .githooks",
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "dev": "bun run scripts/build.ts --watch",
     "build": "bun check --no-script && bun run scripts/build.ts --prod",
     "typecheck": "bun check --no-script",
