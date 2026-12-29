@@ -30,7 +30,9 @@ export interface TimeburnTask {
   filePath: string;
   /** 0-based line index within the file */
   lineIndex: number;
-  /** Whether the task checkbox is checked */
+  /** Single character inside `[...]` (e.g. `" "`, `"x"`, `"/"`, `"-"`, `"!"`, `"?"`) */
+  status: string;
+  /** Whether the task checkbox is checked (`x` or `X`) */
   completed: boolean;
   /** Raw Markdown text after `- [ ] ` */
   text: string;

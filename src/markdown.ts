@@ -1,6 +1,7 @@
+import { isTaskCompleted } from "./task-status";
 import type { SectionTarget, TimeburnTask } from "./types";
 
-const TASK_LINE_RE = /^(?<indent>[ \t]*)(?<bullet>[-*+])[ \t]+\[(?<mark>[ xX])\](?<rest>.*)$/u;
+const TASK_LINE_RE = /^(?<indent>[ \t]*)(?<bullet>[-*+])[ \t]+\[(?<mark>[^\]\r\n])\](?<rest>.*)$/u;
 const HEADING_RE = /^(?<hashes>#{1,6})[ \t]+(?<title>\S.*)$/u;
 const FENCE_RE = /^[ \t]*(?<fence>`{3,}|~{3,})/u;
 const TAG_BODY_RE = /^#[\p{L}\p{N}_/-]+$/u;
@@ -252,6 +253,7 @@ export function findSectionRange(lines: string[], sectionSpec?: SectionSpec): Se
 function parseTaskMatch(line: string): {
   indent: string;
   bullet: string;
+  status: string;
   completed: boolean;
   text: string;
 } | null {
@@ -265,10 +267,13 @@ function parseTaskMatch(line: string): {
     return null;
   }
 
+  const status = groups.mark;
+
   return {
     indent: groups.indent,
     bullet: groups.bullet,
-    completed: groups.mark.toLowerCase() === "x",
+    status,
+    completed: isTaskCompleted(status),
     text: rest.trim(),
   };
 }
@@ -311,6 +316,7 @@ export function parseTasks(content: string, filePath: string, sectionSpec?: Sect
         id: `${filePath}:${i}`,
         filePath,
         lineIndex: i,
+        status: parsed.status,
         completed: parsed.completed,
         text: parsed.text,
         indent: parsed.indent,
@@ -350,8 +356,21 @@ export function parseSectionNotes(content: string, sectionSpec?: SectionSpec): s
   return proseLines.join("\n");
 }
 
-export function formatTaskLine(text: string, completed = false, indent = "", bullet = "-"): string {
-  const mark = completed ? "x" : " ";
+function normalizeTaskMark(statusOrCompleted: string | boolean): string {
+  if (typeof statusOrCompleted === "boolean") {
+    return statusOrCompleted ? "x" : " ";
+  }
+
+  return statusOrCompleted.length === 1 && statusOrCompleted !== "]" ? statusOrCompleted : " ";
+}
+
+export function formatTaskLine(
+  text: string,
+  statusOrCompleted: string | boolean = " ",
+  indent = "",
+  bullet = "-",
+): string {
+  const mark = normalizeTaskMark(statusOrCompleted);
   const cleanText = text.replaceAll(/\r?\n/gu, " ").trim();
 
   return `${indent}${bullet} [${mark}] ${cleanText}`;
@@ -367,7 +386,23 @@ export function toggleTaskAtLine(content: string, lineIndex: number): string {
 
   if (parsed === null) return content;
 
-  lines[lineIndex] = formatTaskLine(parsed.text, !parsed.completed, parsed.indent, parsed.bullet);
+  const nextStatus = parsed.completed ? " " : "x";
+  lines[lineIndex] = formatTaskLine(parsed.text, nextStatus, parsed.indent, parsed.bullet);
+
+  return lines.join(eol);
+}
+
+export function setTaskStatusAtLine(content: string, lineIndex: number, status: string): string {
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  const lines = content.split(/\r?\n/u);
+
+  if (lineIndex < 0 || lineIndex >= lines.length) return content;
+
+  const parsed = parseTaskMatch(lines[lineIndex]);
+
+  if (parsed === null) return content;
+
+  lines[lineIndex] = formatTaskLine(parsed.text, status, parsed.indent, parsed.bullet);
 
   return lines.join(eol);
 }
@@ -382,7 +417,7 @@ export function updateTaskAtLine(content: string, lineIndex: number, newText: st
 
   if (parsed === null) return content;
 
-  lines[lineIndex] = formatTaskLine(newText, parsed.completed, parsed.indent, parsed.bullet);
+  lines[lineIndex] = formatTaskLine(newText, parsed.status, parsed.indent, parsed.bullet);
 
   return lines.join(eol);
 }
@@ -421,7 +456,7 @@ export function indentTaskAtLine(content: string, lineIndex: number, delta: 1 | 
     nextIndent = nextIndent.slice(0, -1);
   }
 
-  lines[lineIndex] = formatTaskLine(parsed.text, parsed.completed, nextIndent, parsed.bullet);
+  lines[lineIndex] = formatTaskLine(parsed.text, parsed.status, nextIndent, parsed.bullet);
 
   return lines.join(eol);
 }
@@ -430,7 +465,7 @@ export function insertSubtaskAfterLine(
   content: string,
   parentLineIndex: number,
   text: string,
-  completed = false,
+  statusOrCompleted: string | boolean = " ",
 ): { content: string; insertedLineIndex: number } {
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/u);
@@ -465,7 +500,7 @@ export function insertSubtaskAfterLine(
     insertAt += 1;
   }
 
-  lines.splice(insertAt, 0, formatTaskLine(text, completed, childIndent, parent.bullet));
+  lines.splice(insertAt, 0, formatTaskLine(text, statusOrCompleted, childIndent, parent.bullet));
 
   return { content: lines.join(eol), insertedLineIndex: insertAt };
 }
@@ -527,8 +562,13 @@ function resolveSectionHeadingLine(target: SectionTarget): string {
   return `## ${target.date ?? ""}`;
 }
 
-export function appendTask(content: string, text: string, sectionSpec?: SectionSpec, completed = false): string {
-  const taskLine = formatTaskLine(text, completed);
+export function appendTask(
+  content: string,
+  text: string,
+  sectionSpec?: SectionSpec,
+  statusOrCompleted: string | boolean = " ",
+): string {
+  const taskLine = formatTaskLine(text, statusOrCompleted);
   const target = normalizeSectionTarget(sectionSpec);
 
   if (content.trim().length === 0) {
@@ -636,11 +676,16 @@ export function updateSectionNotes(content: string, newNotes: string, sectionSpe
   return lines.join(eol);
 }
 
-export function insertTaskAtLine(content: string, text: string, targetLineIndex: number, completed = false): string {
+export function insertTaskAtLine(
+  content: string,
+  text: string,
+  targetLineIndex: number,
+  statusOrCompleted: string | boolean = " ",
+): string {
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/u);
   const clamped = Math.max(0, Math.min(lines.length, targetLineIndex));
-  lines.splice(clamped, 0, formatTaskLine(text, completed));
+  lines.splice(clamped, 0, formatTaskLine(text, statusOrCompleted));
 
   return lines.join(eol);
 }
@@ -683,5 +728,58 @@ export function moveTaskBetweenSectionsInFile(
 
   const withoutSource = deleteTaskAtLine(content, fromLineIndex);
 
-  return appendTask(withoutSource, parsed.text, toSection, parsed.completed);
+  return appendTask(withoutSource, parsed.text, toSection, parsed.status);
+}
+
+export interface WikilinkTrigger {
+  start: number;
+  end: number;
+  query: string;
+}
+
+/**
+ * Finds an active `[[query` token ending at `cursorPos` on the current line.
+ * Returns `null` when closed by `]]`, inside an alias (`|`), or across a newline.
+ */
+export function findWikilinkTrigger(value: string, cursorPos: number): WikilinkTrigger | null {
+  const clamped = Math.max(0, Math.min(cursorPos, value.length));
+  const lineStart = value.lastIndexOf("\n", clamped - 1) + 1;
+  const beforeCursor = value.slice(lineStart, clamped);
+  const openOffset = beforeCursor.lastIndexOf("[[");
+
+  if (openOffset === -1) return null;
+
+  const afterOpen = beforeCursor.slice(openOffset + 2);
+
+  if (afterOpen.includes("]]") || afterOpen.includes("|") || afterOpen.includes("[")) {
+    return null;
+  }
+
+  return {
+    start: lineStart + openOffset,
+    end: clamped,
+    query: afterOpen,
+  };
+}
+
+/**
+ * Replaces a detected `[[query` trigger with `[[linktext]]` (or `[[linktext|alias]]`),
+ * consuming an adjacent `]]` if already present right after the cursor.
+ */
+export function applyWikilinkReplacement(
+  value: string,
+  trigger: WikilinkTrigger,
+  linktext: string,
+  alias?: string,
+): { value: string; cursor: number } {
+  const hasClosingBrackets = value.slice(trigger.end, trigger.end + 2) === "]]";
+  const replaceEnd = hasClosingBrackets ? trigger.end + 2 : trigger.end;
+
+  const insertion =
+    alias !== undefined && alias.length > 0 && alias !== linktext ? `[[${linktext}|${alias}]]` : `[[${linktext}]]`;
+
+  return {
+    value: `${value.slice(0, trigger.start)}${insertion}${value.slice(replaceEnd)}`,
+    cursor: trigger.start + insertion.length,
+  };
 }

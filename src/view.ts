@@ -4,6 +4,14 @@ import { createDefaultOffsets, formatIsoDate, getTimelineModel, normalizeFolderP
 import type TimeburnPlugin from "./main";
 import { sectionTargetsEqual, splitTrailingTags } from "./markdown";
 import type { TaskLocation } from "./store";
+import {
+  MINIMAL_TASK_STATUSES,
+  getTaskStatusDef,
+  isTaskCanceled,
+  isTaskClosed,
+  isTaskResolvedForCatchup,
+  parseLeadingStatusPrefix,
+} from "./task-status";
 import { ALL_HORIZONS } from "./types";
 import type {
   HorizonColumnMeta,
@@ -14,6 +22,7 @@ import type {
   TimeburnTask,
   TimelineModel,
 } from "./types";
+import { attachWikilinkSuggest } from "./wikilink-suggest";
 
 export const VIEW_TYPE_TIMEBURN = "timeburn-view";
 
@@ -24,6 +33,8 @@ const NOTES_CANVAS_SELECTOR = ".tb-notes-canvas";
 const SR_ONLY_CLASS = "tb-sr-only";
 const DROP_BEFORE_CLASS = "is-drop-before";
 const DROP_TARGET_CLASS = "is-drop-target";
+const MEASURING_CLASS = "is-measuring";
+const EDITING_CLASS = "is-editing";
 const TAG_FILTER_CONTROL = "tag-filter";
 const NOTES_EDIT_TYPE = "notes-edit";
 
@@ -52,14 +63,6 @@ const HORIZON_SHORT_LABEL: Record<HorizonKind, string> = {
   month: "Month",
   year: "Year",
   lifetime: "Life",
-};
-
-const HORIZON_KEY_HINT: Record<HorizonKind, string> = {
-  day: "1",
-  week: "2",
-  month: "3",
-  year: "4",
-  lifetime: "5",
 };
 
 const HORIZON_BY_DIGIT: Record<string, HorizonKind> = {
@@ -96,6 +99,24 @@ function hasNoModifiers(evt: KeyboardEvent): boolean {
 
 function hasNoPrimaryModifiers(evt: KeyboardEvent): boolean {
   return !evt.metaKey && !evt.ctrlKey && !evt.altKey;
+}
+
+function syncAutoGrowTextarea(textarea: HTMLTextAreaElement): void {
+  textarea.addClass(MEASURING_CLASS);
+  const nextHeight = textarea.scrollHeight;
+  textarea.removeClass(MEASURING_CLASS);
+
+  if (nextHeight > 0) {
+    textarea.setCssProps({ "--tb-edit-height": `${nextHeight}px` });
+  }
+}
+
+function getCheckboxAriaChecked(task: TimeburnTask): "true" | "mixed" | "false" {
+  if (task.completed) return "true";
+
+  if (task.status === "/") return "mixed";
+
+  return "false";
 }
 
 export class TimeburnView extends ItemView {
@@ -249,7 +270,7 @@ export class TimeburnView extends ItemView {
       return;
     }
 
-    const input = this.contentEl.querySelector<HTMLInputElement>(`${QUICK_ADD_SELECTOR}[data-horizon="${kind}"]`);
+    const input = this.contentEl.querySelector<HTMLTextAreaElement>(`${QUICK_ADD_SELECTOR}[data-horizon="${kind}"]`);
 
     if (input === null) {
       this.pendingFocus = { type: "quick-add", kind };
@@ -515,7 +536,7 @@ export class TimeburnView extends ItemView {
 
     if (snap !== undefined) {
       this.contentEl
-        .querySelector<HTMLInputElement>(`${QUICK_ADD_SELECTOR}[data-horizon="${snap.meta.kind}"]`)
+        .querySelector<HTMLTextAreaElement>(`${QUICK_ADD_SELECTOR}[data-horizon="${snap.meta.kind}"]`)
         ?.focus();
     }
   }
@@ -524,7 +545,9 @@ export class TimeburnView extends ItemView {
     if (target === null) return;
 
     if (target.type === "quick-add") {
-      this.contentEl.querySelector<HTMLInputElement>(`${QUICK_ADD_SELECTOR}[data-horizon="${target.kind}"]`)?.focus();
+      this.contentEl
+        .querySelector<HTMLTextAreaElement>(`${QUICK_ADD_SELECTOR}[data-horizon="${target.kind}"]`)
+        ?.focus();
 
       return;
     }
@@ -636,10 +659,10 @@ export class TimeburnView extends ItemView {
 
     if (yesterdayTarget !== null) {
       const yesterdayTasks = await store.readTasks(yesterdayTarget.filePath, yesterdayTarget.section);
-      catchupTasks = yesterdayTasks.filter((t) => !t.completed);
+      catchupTasks = yesterdayTasks.filter((t) => !isTaskResolvedForCatchup(t.status));
     }
 
-    const lifetimeTasks = tasksByKind.get("lifetime") ?? [];
+    const lifetimeTasks = (tasksByKind.get("lifetime") ?? []).filter((t) => !isTaskCanceled(t.status));
 
     const lifetimeProgress =
       lifetimeTasks.length > 0 ? lifetimeTasks.filter((t) => t.completed).length / lifetimeTasks.length : 0;
@@ -735,8 +758,6 @@ export class TimeburnView extends ItemView {
         text: `${this.activeTag} ×`,
         attr: {
           type: "button",
-          "aria-label": `Clear ${this.activeTag} filter`,
-          title: `Clear ${this.activeTag} filter`,
           "data-control-id": TAG_FILTER_CONTROL,
         },
       });
@@ -754,7 +775,6 @@ export class TimeburnView extends ItemView {
       attr: {
         type: "button",
         "aria-pressed": String(settings.hideCompleted),
-        title: settings.hideCompleted ? "Show completed (H)" : "Hide completed (H)",
         "data-control-id": "hide-completed",
       },
     });
@@ -773,7 +793,6 @@ export class TimeburnView extends ItemView {
         text: "Today",
         attr: {
           type: "button",
-          title: "Jump all columns back to today (T)",
           "data-control-id": "reset-today",
         },
       });
@@ -797,8 +816,6 @@ export class TimeburnView extends ItemView {
         attr: {
           type: "button",
           "aria-pressed": String(isVisible),
-          "aria-label": `Toggle ${HORIZON_SHORT_LABEL[kind]} column`,
-          title: `Toggle ${HORIZON_SHORT_LABEL[kind]} column (press ${HORIZON_KEY_HINT[kind]} to add goal)`,
           "data-control-id": `toggle-${kind}`,
         },
       });
@@ -818,12 +835,11 @@ export class TimeburnView extends ItemView {
       cls: "tb-icon-btn",
       attr: {
         type: "button",
-        "aria-label": "Timeburn settings",
-        title: "Settings",
         "data-control-id": "open-settings",
       },
     });
 
+    settingsBtn.createSpan({ cls: SR_ONLY_CLASS, text: "Timeburn settings" });
     setIcon(settingsBtn, "settings");
     settingsBtn.addEventListener("click", () => {
       this.plugin.openSettings();
@@ -835,7 +851,7 @@ export class TimeburnView extends ItemView {
     const tagLower = this.activeTag?.toLowerCase() ?? null;
 
     return tasks.filter((task) => {
-      if (hideCompleted && task.completed) return false;
+      if (hideCompleted && isTaskClosed(task.status)) return false;
 
       if (tagLower !== null && !task.tags.some((t) => t.toLowerCase() === tagLower)) {
         return false;
@@ -905,16 +921,16 @@ export class TimeburnView extends ItemView {
       this.buildTaskRow(listEl, task, meta.kind, meta.taskSection, targetLoc, renderComp);
     }
 
-    this.buildQuickAdd(scrollArea, meta);
+    this.buildQuickAdd(scrollArea, meta, renderComp);
 
     if (settings.showInlineNotes) {
-      this.buildInlineNotesCanvas(scrollArea, snapshot);
+      this.buildInlineNotesCanvas(scrollArea, snapshot, renderComp);
     }
 
     this.buildColumnFooter(col, meta);
   }
 
-  private buildInlineNotesCanvas(parent: HTMLElement, snapshot: ColumnSnapshot): void {
+  private buildInlineNotesCanvas(parent: HTMLElement, snapshot: ColumnSnapshot, renderComp: Component): void {
     const { meta, notes } = snapshot;
     const notesId = `tb-notes-${meta.kind}`;
 
@@ -944,11 +960,16 @@ export class TimeburnView extends ItemView {
     let composingEndedRecently = false;
 
     const syncHeight = () => {
-      textarea.addClass("is-measuring");
+      textarea.addClass(MEASURING_CLASS);
       const minH = Math.max(textarea.scrollHeight, 120);
-      textarea.removeClass("is-measuring");
+      textarea.removeClass(MEASURING_CLASS);
       textarea.setCssProps({ "--tb-notes-height": `${minH}px` });
     };
+
+    const wikilinkSuggest = attachWikilinkSuggest(this.app, textarea, meta.filePath, syncHeight);
+    renderComp.register(() => {
+      wikilinkSuggest.destroy();
+    });
 
     const persistNow = async () => {
       if (saveTimer !== null) {
@@ -1117,7 +1138,6 @@ export class TimeburnView extends ItemView {
       for (const segment of timeline.segments) {
         const segEl = track.createDiv({
           cls: `tb-timeline-seg is-${segment.state}`,
-          attr: { title: segment.label },
         });
 
         const fillEl = segEl.createDiv({ cls: "tb-timeline-seg-fill" });
@@ -1169,10 +1189,11 @@ export class TimeburnView extends ItemView {
     this.renderTimelineTrack(track, meta.timeline);
     this.timelineTracks.set(meta.kind, track);
 
-    const remaining = allTasks.filter((t) => !t.completed).length;
-    const completed = allTasks.length - remaining;
+    const activeTasks = allTasks.filter((t) => !isTaskCanceled(t.status));
+    const completed = activeTasks.filter((t) => t.completed).length;
+    const remaining = allTasks.filter((t) => !isTaskResolvedForCatchup(t.status)).length;
 
-    if (allTasks.length > 0) {
+    if (activeTasks.length > 0) {
       const indicator = row.createDiv({
         cls: "tb-progress-indicator",
         attr: { title: `${completed} completed, ${remaining} remaining` },
@@ -1187,8 +1208,8 @@ export class TimeburnView extends ItemView {
         attr: { "aria-hidden": "true" },
       });
 
-      const maxDots = Math.min(allTasks.length, 4);
-      const filledDots = Math.round((completed / allTasks.length) * maxDots);
+      const maxDots = Math.min(activeTasks.length, 4);
+      const filledDots = Math.round((completed / activeTasks.length) * maxDots);
 
       for (let i = 0; i < maxDots; i++) {
         dotsWrap.createSpan({
@@ -1309,7 +1330,6 @@ export class TimeburnView extends ItemView {
       text: "Move all",
       attr: {
         type: "button",
-        title: "Move all unfinished tasks from yesterday to today",
       },
     });
 
@@ -1360,9 +1380,10 @@ export class TimeburnView extends ItemView {
   ): void {
     const clampedDepth = Math.min(task.depth, 4);
     const subtaskCls = clampedDepth > 0 ? "is-subtask" : "";
+    const canceledCls = isTaskCanceled(task.status) ? "is-canceled" : "";
 
     const row = listEl.createDiv({
-      cls: `tb-task ${task.completed ? "is-completed" : ""} ${subtaskCls}`.trim(),
+      cls: `tb-task ${task.completed ? "is-completed" : ""} ${canceledCls} ${subtaskCls}`.trim(),
       attr: {
         role: "listitem",
         tabindex: "0",
@@ -1370,6 +1391,7 @@ export class TimeburnView extends ItemView {
         "data-file": task.filePath,
         "data-line": String(task.lineIndex),
         "data-horizon": sourceKind,
+        "data-task": task.status,
       },
     });
 
@@ -1389,33 +1411,58 @@ export class TimeburnView extends ItemView {
   }
 
   private buildTaskCheckbox(row: HTMLElement, task: TimeburnTask): void {
+    const statusDef = getTaskStatusDef(task.status);
+    const presentation = statusDef?.presentation ?? (task.status === " " ? "box" : "custom");
+    const tone = statusDef?.tone ?? "default";
+    const ariaChecked = getCheckboxAriaChecked(task);
+
     const checkBtn = row.createEl("button", {
-      cls: `tb-checkbox ${task.completed ? "is-checked" : ""}`,
+      cls: `tb-checkbox ${task.completed ? "is-checked" : ""}`.trim(),
       attr: {
         type: "button",
         role: "checkbox",
         tabindex: "-1",
-        "aria-checked": String(task.completed),
+        "aria-checked": ariaChecked,
+        "data-task": task.status,
+        "data-presentation": presentation,
+        "data-tone": tone,
       },
     });
 
+    const srAction = task.completed ? `Mark "${task.text}" incomplete` : `Mark "${task.text}" complete`;
+
+    const srPrefix =
+      statusDef !== undefined && statusDef.mark !== " " && statusDef.mark !== "x" ? `${statusDef.label}: ` : "";
+
     checkBtn.createSpan({
       cls: SR_ONLY_CLASS,
-      text: task.completed ? `Mark "${task.text}" incomplete` : `Mark "${task.text}" complete`,
+      text: `${srPrefix}${srAction}`,
     });
 
-    if (task.completed) {
-      const tick = checkBtn.createSpan({
+    if (statusDef?.icon !== null && statusDef?.icon !== undefined) {
+      const iconEl = checkBtn.createSpan({
         cls: "tb-checkbox-icon",
         attr: { "aria-hidden": "true" },
       });
 
-      setIcon(tick, "check");
+      setIcon(iconEl, statusDef.icon);
+    } else if (statusDef === undefined && task.status !== " ") {
+      checkBtn.createSpan({
+        cls: "tb-checkbox-glyph",
+        text: task.status,
+        attr: { "aria-hidden": "true" },
+      });
     }
 
     checkBtn.addEventListener("click", (evt) => {
       evt.stopPropagation();
       this.toggleTaskWithFocus(task);
+    });
+
+    checkBtn.addEventListener("contextmenu", (evt) => {
+      evt.preventDefault();
+      evt.stopPropagation();
+      this.openTaskStatusMenu(evt, task);
     });
   }
 
@@ -1454,7 +1501,7 @@ export class TimeburnView extends ItemView {
 
       if (target === null || target.closest("a, button") !== null) return;
 
-      this.startInlineEdit(bodyWrap, task);
+      this.startInlineEdit(row, bodyWrap, task);
     });
 
     return bodyWrap;
@@ -1678,7 +1725,17 @@ export class TimeburnView extends ItemView {
       if (!evt.repeat) {
         evt.preventDefault();
         evt.stopPropagation();
-        this.startInlineEdit(bodyWrap, task);
+        this.startInlineEdit(row, bodyWrap, task);
+      }
+
+      return;
+    }
+
+    if (key === "s" && hasNoModifiers(evt)) {
+      if (!evt.repeat) {
+        evt.preventDefault();
+        evt.stopPropagation();
+        this.openTaskStatusMenuAtElement(row, task);
       }
 
       return;
@@ -1738,7 +1795,7 @@ export class TimeburnView extends ItemView {
     const firstTask = targetCol.querySelector<HTMLElement>(TASK_SELECTOR);
 
     if (firstTask === null) {
-      targetCol.querySelector<HTMLInputElement>(QUICK_ADD_SELECTOR)?.focus();
+      targetCol.querySelector<HTMLTextAreaElement>(QUICK_ADD_SELECTOR)?.focus();
     } else {
       firstTask.focus();
     }
@@ -1792,19 +1849,102 @@ export class TimeburnView extends ItemView {
     );
   }
 
-  private startInlineEdit(bodyWrap: HTMLElement, task: TimeburnTask): void {
-    if (bodyWrap.hasClass("is-editing")) return;
+  private setTaskStatusWithFocus(task: TimeburnTask, status: string): void {
+    const label = getTaskStatusDef(status)?.label ?? `[${status}]`;
+    this.pendingFocus = {
+      type: "task",
+      filePath: task.filePath,
+      lineIndex: task.lineIndex,
+    };
+    this.announce(`Set status to ${label}: ${task.text}`);
+    void this.plugin.store.setTaskStatus(task.filePath, task.lineIndex, status);
+  }
+
+  private createTaskStatusMenu(task: TimeburnTask): Menu {
+    const menu = new Menu().setUseNativeMenu(false).setNoIcon();
+    const currentMark = task.status === "X" ? "x" : task.status;
+    let lastGroup: string | null = null;
+
+    for (const def of MINIMAL_TASK_STATUSES) {
+      if (lastGroup !== null && def.group !== lastGroup) {
+        menu.addSeparator();
+      }
+
+      lastGroup = def.group;
+      const isCurrent = currentMark === def.mark;
+      const fragment = createFragment();
+
+      const rowEl = fragment.createSpan({ cls: "tb-status-menu-item" });
+
+      const badge = rowEl.createSpan({
+        cls: `tb-status-menu-badge ${def.mark === "x" ? "is-checked" : ""}`.trim(),
+        attr: {
+          "aria-hidden": "true",
+          "data-task": def.mark,
+          "data-presentation": def.presentation,
+          "data-tone": def.tone,
+        },
+      });
+
+      if (def.icon !== null) {
+        const iconEl = badge.createSpan({ cls: "tb-status-menu-icon" });
+        setIcon(iconEl, def.icon);
+      }
+
+      rowEl.createSpan({ cls: "tb-status-menu-label", text: def.label });
+
+      if (isCurrent) {
+        const checkEl = rowEl.createSpan({
+          cls: "tb-status-menu-check",
+          attr: { "aria-hidden": "true" },
+        });
+
+        setIcon(checkEl, "check");
+      }
+
+      menu.addItem((item) => {
+        item.setTitle(fragment).onClick(() => {
+          this.setTaskStatusWithFocus(task, def.mark);
+        });
+      });
+    }
+
+    return menu;
+  }
+
+  private openTaskStatusMenu(evt: MouseEvent, task: TimeburnTask): void {
+    this.createTaskStatusMenu(task).showAtMouseEvent(evt);
+  }
+
+  private openTaskStatusMenuAtElement(row: HTMLElement, task: TimeburnTask): void {
+    const anchor = row.querySelector<HTMLElement>(".tb-checkbox") ?? row;
+    const rect = anchor.getBoundingClientRect();
+    this.createTaskStatusMenu(task).showAtPosition({
+      x: Math.round(rect.left),
+      y: Math.round(rect.bottom + 4),
+    });
+  }
+
+  private startInlineEdit(row: HTMLElement, bodyWrap: HTMLElement, task: TimeburnTask): void {
+    if (bodyWrap.hasClass(EDITING_CLASS)) return;
 
     this.isEditingInline = true;
-    bodyWrap.addClass("is-editing");
+    row.addClass(EDITING_CLASS);
+    bodyWrap.addClass(EDITING_CLASS);
     bodyWrap.empty();
 
-    const input = bodyWrap.createEl("input", {
+    const editId = `tb-edit-${task.lineIndex}`;
+    bodyWrap.createEl("label", {
+      cls: SR_ONLY_CLASS,
+      text: "Edit goal text",
+      attr: { for: editId },
+    });
+
+    const textarea = bodyWrap.createEl("textarea", {
       cls: "tb-inline-edit",
-      type: "text",
-      value: task.text,
       attr: {
-        "aria-label": "Edit goal text",
+        id: editId,
+        rows: "1",
         enterkeyhint: "done",
         autocomplete: "off",
         "data-1p-ignore": "true",
@@ -1812,21 +1952,42 @@ export class TimeburnView extends ItemView {
       },
     });
 
+    textarea.value = task.text;
+    syncAutoGrowTextarea(textarea);
+
+    const wikilinkSuggest = attachWikilinkSuggest(this.app, textarea, task.filePath, () => {
+      syncAutoGrowTextarea(textarea);
+    });
+
+    this.renderComponent?.register(() => {
+      wikilinkSuggest.destroy();
+    });
+
     let finished = false;
     let composingEndedRecently = false;
 
-    input.addEventListener("compositionend", () => {
+    textarea.addEventListener("compositionend", () => {
       composingEndedRecently = true;
       window.setTimeout(() => {
         composingEndedRecently = false;
       }, 10);
     });
 
+    textarea.addEventListener("input", () => {
+      syncAutoGrowTextarea(textarea);
+    });
+
+    const cleanup = () => {
+      wikilinkSuggest.destroy();
+      row.removeClass(EDITING_CLASS);
+    };
+
     const commit = async () => {
       if (finished) return;
       finished = true;
+      cleanup();
 
-      const nextValue = input.value.trim();
+      const nextValue = textarea.value.replaceAll(/\r?\n/gu, " ").trim();
       this.pendingFocus = {
         type: "task",
         filePath: task.filePath,
@@ -1849,6 +2010,7 @@ export class TimeburnView extends ItemView {
     const cancel = () => {
       if (finished) return;
       finished = true;
+      cleanup();
       this.pendingFocus = {
         type: "task",
         filePath: task.filePath,
@@ -1857,7 +2019,7 @@ export class TimeburnView extends ItemView {
       this.finishInlineEditMode(true);
     };
 
-    input.addEventListener("keydown", (evt) => {
+    textarea.addEventListener("keydown", (evt) => {
       if (isImeComposing(evt) || composingEndedRecently) return;
 
       if (evt.key === "Enter") {
@@ -1870,16 +2032,16 @@ export class TimeburnView extends ItemView {
         cancel();
       }
     });
-    input.addEventListener("blur", () => {
+    textarea.addEventListener("blur", () => {
       void commit();
     });
 
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
   }
 
   private startInlineSubtaskAdd(parentRow: HTMLElement, parentTask: TimeburnTask): void {
-    const existingInput = parentRow.parentElement?.querySelector<HTMLInputElement>(".tb-subtask-add-input");
+    const existingInput = parentRow.parentElement?.querySelector<HTMLTextAreaElement>(".tb-subtask-add-input");
 
     if (existingInput !== null && existingInput !== undefined) {
       existingInput.focus();
@@ -1892,10 +2054,10 @@ export class TimeburnView extends ItemView {
     draftRow.setCssProps({ "--tb-depth": String(nextDepth) });
     draftRow.createDiv({ cls: "tb-ghost-checkbox", attr: { "aria-hidden": "true" } });
 
-    const input = draftRow.createEl("input", {
+    const textarea = draftRow.createEl("textarea", {
       cls: "tb-inline-edit tb-subtask-add-input",
-      type: "text",
       attr: {
+        rows: "1",
         placeholder: "Add subtask…",
         enterkeyhint: "done",
         autocomplete: "off",
@@ -1905,21 +2067,35 @@ export class TimeburnView extends ItemView {
     });
 
     parentRow.after(draftRow);
+    syncAutoGrowTextarea(textarea);
+
+    const wikilinkSuggest = attachWikilinkSuggest(this.app, textarea, parentTask.filePath, () => {
+      syncAutoGrowTextarea(textarea);
+    });
+
+    this.renderComponent?.register(() => {
+      wikilinkSuggest.destroy();
+    });
 
     let finished = false;
     let composingEndedRecently = false;
 
-    input.addEventListener("compositionend", () => {
+    textarea.addEventListener("compositionend", () => {
       composingEndedRecently = true;
       window.setTimeout(() => {
         composingEndedRecently = false;
       }, 10);
     });
 
+    textarea.addEventListener("input", () => {
+      syncAutoGrowTextarea(textarea);
+    });
+
     const cancel = () => {
       if (finished) return;
 
       finished = true;
+      wikilinkSuggest.destroy();
       draftRow.remove();
       parentRow.focus();
     };
@@ -1928,24 +2104,26 @@ export class TimeburnView extends ItemView {
       if (finished) return;
 
       finished = true;
-      const value = input.value.trim();
+      wikilinkSuggest.destroy();
+      const rawValue = textarea.value.replaceAll(/\r?\n/gu, " ").trim();
       draftRow.remove();
 
-      if (value.length === 0) {
+      if (rawValue.length === 0) {
         parentRow.focus();
 
         return;
       }
 
-      const insertedLine = await this.plugin.store.addSubtask(parentTask.filePath, parentTask.lineIndex, value);
+      const { status, text } = parseLeadingStatusPrefix(rawValue);
+      const insertedLine = await this.plugin.store.addSubtask(parentTask.filePath, parentTask.lineIndex, text, status);
 
       if (insertedLine !== null) {
         this.pendingFocus = { type: "task", filePath: parentTask.filePath, lineIndex: insertedLine };
-        this.announce(`Added subtask: ${value}`);
+        this.announce(`Added subtask: ${text}`);
       }
     };
 
-    input.addEventListener("keydown", (evt) => {
+    textarea.addEventListener("keydown", (evt) => {
       if (isImeComposing(evt) || composingEndedRecently) return;
 
       if (evt.key === "Enter") {
@@ -1958,11 +2136,11 @@ export class TimeburnView extends ItemView {
         cancel();
       }
     });
-    input.addEventListener("blur", () => {
+    textarea.addEventListener("blur", () => {
       void commit();
     });
 
-    input.focus();
+    textarea.focus();
   }
 
   private createTaskMenu(
@@ -1980,7 +2158,19 @@ export class TimeburnView extends ItemView {
         .setTitle("Edit")
         .setIcon("pencil")
         .onClick(() => {
-          this.startInlineEdit(bodyWrap, task);
+          this.startInlineEdit(row, bodyWrap, task);
+        }),
+    );
+
+    const statusDef = getTaskStatusDef(task.status);
+    menu.addItem((item) =>
+      item
+        .setTitle("Change task type")
+        .setIcon(statusDef?.icon ?? "list-checks")
+        .onClick(() => {
+          window.requestAnimationFrame(() => {
+            this.openTaskStatusMenuAtElement(row, task);
+          });
         }),
     );
 
@@ -2114,7 +2304,7 @@ export class TimeburnView extends ItemView {
     });
   }
 
-  private buildQuickAdd(parent: HTMLElement, meta: HorizonColumnMeta): void {
+  private buildQuickAdd(parent: HTMLElement, meta: HorizonColumnMeta, renderComp: Component): void {
     const inputId = `tb-add-${meta.kind}`;
     const form = parent.createEl("form", { cls: "tb-quick-add" });
 
@@ -2129,47 +2319,60 @@ export class TimeburnView extends ItemView {
     });
     label.createDiv({ cls: "tb-ghost-checkbox", attr: { "aria-hidden": "true" } });
 
-    const input = label.createEl("input", {
+    const textarea = label.createEl("textarea", {
       cls: "tb-quick-add-input",
-      type: "text",
       attr: {
         id: inputId,
+        rows: "1",
         "data-horizon": meta.kind,
         placeholder: "Add goal…",
         enterkeyhint: "done",
         autocomplete: "off",
         "data-1p-ignore": "true",
         "data-lpignore": "true",
-        title: `Add goal to ${meta.title} (press ${HORIZON_KEY_HINT[meta.kind]})`,
       },
+    });
+
+    const wikilinkSuggest = attachWikilinkSuggest(this.app, textarea, meta.filePath, () => {
+      syncAutoGrowTextarea(textarea);
+    });
+
+    renderComp.register(() => {
+      wikilinkSuggest.destroy();
     });
 
     let isSubmitting = false;
     let composingEndedRecently = false;
 
-    input.addEventListener("compositionend", () => {
+    textarea.addEventListener("compositionend", () => {
       composingEndedRecently = true;
       window.setTimeout(() => {
         composingEndedRecently = false;
       }, 10);
     });
 
+    textarea.addEventListener("input", () => {
+      syncAutoGrowTextarea(textarea);
+    });
+
     const submit = async () => {
       if (isSubmitting) return;
 
-      const value = input.value.trim();
+      const rawValue = textarea.value.replaceAll(/\r?\n/gu, " ").trim();
 
-      if (value.length === 0) return;
+      if (rawValue.length === 0) return;
 
       isSubmitting = true;
-      input.disabled = true;
+      textarea.disabled = true;
 
       try {
-        const shouldAppendTag = this.activeTag !== null && !value.toLowerCase().includes(this.activeTag.toLowerCase());
+        const { status, text } = parseLeadingStatusPrefix(rawValue);
+        const shouldAppendTag = this.activeTag !== null && !text.toLowerCase().includes(this.activeTag.toLowerCase());
+        const withTag = shouldAppendTag ? `${text} ${this.activeTag}` : text;
 
-        const withTag = shouldAppendTag ? `${value} ${this.activeTag}` : value;
-        await this.plugin.store.addTask(this.columnTaskLocation(meta), withTag);
-        input.value = "";
+        await this.plugin.store.addTask(this.columnTaskLocation(meta), withTag, status);
+        textarea.value = "";
+        syncAutoGrowTextarea(textarea);
         this.pendingFocus = { type: "quick-add", kind: meta.kind };
         this.announce(`Added goal to ${meta.title}`);
       } catch (error) {
@@ -2177,9 +2380,9 @@ export class TimeburnView extends ItemView {
         new Notice("Could not save goal. Check note path settings and try again.");
       } finally {
         isSubmitting = false;
-        input.disabled = false;
+        textarea.disabled = false;
 
-        if (input.value.length > 0) input.focus();
+        if (textarea.value.length > 0) textarea.focus();
       }
     };
 
@@ -2189,19 +2392,28 @@ export class TimeburnView extends ItemView {
       if (!composingEndedRecently) void submit();
     });
 
-    input.addEventListener("keydown", (evt) => {
+    textarea.addEventListener("keydown", (evt) => {
       if (isImeComposing(evt) || composingEndedRecently) return;
+
+      if (evt.key === "Enter") {
+        evt.preventDefault();
+        evt.stopPropagation();
+        void submit();
+
+        return;
+      }
 
       if (evt.key === "Escape") {
         evt.preventDefault();
         evt.stopPropagation();
-        input.value = "";
+        textarea.value = "";
+        syncAutoGrowTextarea(textarea);
         this.contentEl.focus({ preventScroll: true });
 
         return;
       }
 
-      if (evt.key === "ArrowUp" && input.value.length === 0) {
+      if (evt.key === "ArrowUp" && textarea.value.length === 0) {
         const col = form.closest<HTMLElement>(COLUMN_SELECTOR);
 
         const tasks = col === null ? [] : [...col.querySelectorAll<HTMLElement>(TASK_SELECTOR)];
@@ -2224,7 +2436,6 @@ export class TimeburnView extends ItemView {
         cls: "tb-footer-main tb-footer-main--center tb-footer-main--full",
         attr: {
           type: "button",
-          title: `Open ${meta.filePath}`,
           "data-control-id": "footer-lifetime",
         },
       });
@@ -2264,12 +2475,11 @@ export class TimeburnView extends ItemView {
       cls: `tb-footer-step tb-footer-step--prev ${meta.offset === 0 ? "" : "is-shifted"}`,
       attr: {
         type: "button",
-        "aria-label": prevHint,
-        title: prevHint,
         "data-control-id": `prev-${meta.kind}`,
       },
     });
 
+    prevBtn.createSpan({ cls: SR_ONLY_CLASS, text: prevHint });
     setIcon(prevBtn, "arrow-left");
     prevBtn.addEventListener("click", (evt) => {
       evt.stopPropagation();
@@ -2281,15 +2491,10 @@ export class TimeburnView extends ItemView {
     const isOffset = meta.offset !== 0;
     const centerTitle = meta.footerTitle ?? meta.title;
 
-    const centerTooltip = isOffset
-      ? `Return ${meta.kind} column to ${centerTitle.toLowerCase()}`
-      : `Open ${meta.filePath}`;
-
     const centerBtn = footer.createEl("button", {
       cls: `tb-footer-main tb-footer-main--center ${isOffset ? "is-reset" : ""}`,
       attr: {
         type: "button",
-        title: centerTooltip,
         "data-control-id": `footer-${meta.kind}`,
       },
     });
@@ -2322,12 +2527,11 @@ export class TimeburnView extends ItemView {
       cls: "tb-footer-step tb-footer-step--next",
       attr: {
         type: "button",
-        "aria-label": nextHint,
-        title: nextHint,
         "data-control-id": `next-${meta.kind}`,
       },
     });
 
+    nextBtn.createSpan({ cls: SR_ONLY_CLASS, text: nextHint });
     setIcon(nextBtn, "arrow-right");
     nextBtn.addEventListener("click", (evt) => {
       evt.stopPropagation();

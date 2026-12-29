@@ -21,6 +21,7 @@ import {
   parseTasks,
   reorderTaskInFile,
   sectionTargetsEqual,
+  setTaskStatusAtLine,
   toggleTaskAtLine,
   updateSectionNotes,
   updateTaskAtLine,
@@ -318,7 +319,7 @@ export class TimeburnStore {
     await this.app.vault.process(existing, (content) => updateSectionNotes(content, newNotes, target.section));
   }
 
-  async addTask(target: TaskLocation, text: string, completed = false): Promise<void> {
+  async addTask(target: TaskLocation, text: string, status = " "): Promise<void> {
     const trimmed = text.trim();
 
     if (trimmed.length === 0) return;
@@ -328,12 +329,12 @@ export class TimeburnStore {
 
     if (existing === null) {
       const created = await this.ensureFile(target.filePath, "", target.anchorDate);
-      await this.app.vault.process(created, (content) => appendTask(content, trimmed, section, completed));
+      await this.app.vault.process(created, (content) => appendTask(content, trimmed, section, status));
 
       return;
     }
 
-    await this.app.vault.process(existing, (content) => appendTask(content, trimmed, section, completed));
+    await this.app.vault.process(existing, (content) => appendTask(content, trimmed, section, status));
   }
 
   async toggleTask(filePath: string, lineIndex: number): Promise<void> {
@@ -342,6 +343,14 @@ export class TimeburnStore {
     if (file === null) return;
 
     await this.app.vault.process(file, (content) => toggleTaskAtLine(content, lineIndex));
+  }
+
+  async setTaskStatus(filePath: string, lineIndex: number, status: string): Promise<void> {
+    const file = this.getFile(filePath);
+
+    if (file === null) return;
+
+    await this.app.vault.process(file, (content) => setTaskStatusAtLine(content, lineIndex, status));
   }
 
   async updateTask(filePath: string, lineIndex: number, newText: string): Promise<void> {
@@ -376,7 +385,7 @@ export class TimeburnStore {
     await this.app.vault.process(file, (content) => indentTaskAtLine(content, lineIndex, delta));
   }
 
-  async addSubtask(filePath: string, parentLineIndex: number, text: string): Promise<number | null> {
+  async addSubtask(filePath: string, parentLineIndex: number, text: string, status = " "): Promise<number | null> {
     const trimmed = text.trim();
 
     if (trimmed.length === 0) return null;
@@ -387,7 +396,7 @@ export class TimeburnStore {
 
     let insertedLine: number | null = null;
     await this.app.vault.process(file, (content) => {
-      const result = insertSubtaskAfterLine(content, parentLineIndex, trimmed);
+      const result = insertSubtaskAfterLine(content, parentLineIndex, trimmed, status);
       insertedLine = result.insertedLineIndex;
 
       return result.content;
@@ -446,16 +455,12 @@ export class TimeburnStore {
     // Write destination first so a failed write never drops the task.
     if (targetFile === null) {
       targetFile = await this.ensureFile(to.filePath, "", to.anchorDate);
-      await this.app.vault.process(targetFile, (content) =>
-        appendTask(content, task.text, targetSection, task.completed),
-      );
+      await this.app.vault.process(targetFile, (content) => appendTask(content, task.text, targetSection, task.status));
     } else if (targetLineIndex === undefined) {
-      await this.app.vault.process(targetFile, (content) =>
-        appendTask(content, task.text, targetSection, task.completed),
-      );
+      await this.app.vault.process(targetFile, (content) => appendTask(content, task.text, targetSection, task.status));
     } else {
       await this.app.vault.process(targetFile, (content) =>
-        insertTaskAtLine(content, task.text, targetLineIndex, task.completed),
+        insertTaskAtLine(content, task.text, targetLineIndex, task.status),
       );
     }
 

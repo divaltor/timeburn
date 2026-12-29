@@ -1,19 +1,23 @@
 import { describe, expect, test } from "bun:test";
 import {
   appendTask,
+  applyWikilinkReplacement,
   deleteTaskAtLine,
   extractTags,
+  findWikilinkTrigger,
   indentTaskAtLine,
   insertSubtaskAfterLine,
   moveTaskBetweenSectionsInFile,
   parseSectionNotes,
   parseTasks,
   reorderTaskInFile,
+  setTaskStatusAtLine,
   splitTrailingTags,
   toggleTaskAtLine,
   updateSectionNotes,
   updateTaskAtLine,
 } from "../src/markdown";
+import { parseLeadingStatusPrefix } from "../src/task-status";
 
 describe("markdown", () => {
   test("test_parse_tasks_skips_frontmatter_and_fences_when_extracting_unicode_tags", () => {
@@ -188,5 +192,87 @@ describe("markdown", () => {
 
     const outdented = indentTaskAtLine(indented, 6, -1);
     expect(outdented.split("\n")[6]).toBe("- [ ] Parent C");
+  });
+
+  test("test_minimal_theme_statuses_parse_and_preserve_marks_when_editing_indenting_and_moving", () => {
+    const md = [
+      "## Goals",
+      "- [/] Draft architecture doc",
+      "- [!] Fix production bug",
+      "- [-] Drop legacy plan",
+      "- [>] Defer to next week",
+      "- [S] Save 500 EUR",
+      "",
+      "Plain reflection line.",
+      "",
+      "## Later",
+    ].join("\n");
+
+    const tasks = parseTasks(md, "Daily/2026-12-29.md", "## Goals");
+    expect(tasks.map((t) => [t.status, t.completed, t.text])).toEqual([
+      ["/", false, "Draft architecture doc"],
+      ["!", false, "Fix production bug"],
+      ["-", false, "Drop legacy plan"],
+      [">", false, "Defer to next week"],
+      ["S", false, "Save 500 EUR"],
+    ]);
+
+    expect(parseSectionNotes(md, "## Goals")).toBe("Plain reflection line.");
+
+    const edited = updateTaskAtLine(md, 2, "Fix urgent production bug");
+    expect(edited.split("\n")[2]).toBe("- [!] Fix urgent production bug");
+
+    const indented = indentTaskAtLine(edited, 2, 1);
+    expect(indented.split("\n")[2]).toBe("\t- [!] Fix urgent production bug");
+
+    const statusUpdated = setTaskStatusAtLine(indented, 1, "?");
+    expect(statusUpdated.split("\n")[1]).toBe("- [?] Draft architecture doc");
+
+    const toggledToDone = toggleTaskAtLine(statusUpdated, 1);
+    expect(toggledToDone.split("\n")[1]).toBe("- [x] Draft architecture doc");
+
+    const moved = moveTaskBetweenSectionsInFile(toggledToDone, 5, "## Later");
+    expect(parseTasks(moved, "Daily/2026-12-29.md", "## Later").map((t) => [t.status, t.text])).toEqual([
+      ["S", "Save 500 EUR"],
+    ]);
+  });
+
+  test("test_leading_status_prefix_parses_minimal_marks_and_ignores_wikilinks_when_adding_task", () => {
+    expect(parseLeadingStatusPrefix("[!] Call dentist")).toEqual({ status: "!", text: "Call dentist" });
+    expect(parseLeadingStatusPrefix("[/] Review [[PR 42]]")).toEqual({ status: "/", text: "Review [[PR 42]]" });
+    expect(parseLeadingStatusPrefix("[[Project Alpha]] review")).toEqual({
+      status: " ",
+      text: "[[Project Alpha]] review",
+    });
+    expect(parseLeadingStatusPrefix("[1] Footnote item")).toEqual({ status: " ", text: "[1] Footnote item" });
+  });
+
+  test("test_wikilink_trigger_and_replacement_handle_open_tokens_aliases_and_existing_brackets_when_editing", () => {
+    const line = "Read [[zero";
+    const trigger = findWikilinkTrigger(line, line.length);
+    expect(trigger).toEqual({ start: 5, end: 11, query: "zero" });
+
+    expect(applyWikilinkReplacement(line, trigger!, "Zero-Copy Serialization")).toEqual({
+      value: "Read [[Zero-Copy Serialization]]",
+      cursor: 32,
+    });
+
+    const withAlias = applyWikilinkReplacement(line, trigger!, "Rust/Zero-Copy", "Zero-Copy");
+    expect(withAlias).toEqual({
+      value: "Read [[Rust/Zero-Copy|Zero-Copy]]",
+      cursor: 33,
+    });
+
+    const autoClosed = "See [[dr]] today";
+    const insideAutoClosed = findWikilinkTrigger(autoClosed, 8);
+    expect(insideAutoClosed).toEqual({ start: 4, end: 8, query: "dr" });
+    expect(applyWikilinkReplacement(autoClosed, insideAutoClosed!, "dreams")).toEqual({
+      value: "See [[dreams]] today",
+      cursor: 14,
+    });
+
+    expect(findWikilinkTrigger("Done [[dreams]] and more", 24)).toBeNull();
+    expect(findWikilinkTrigger("Link [[dreams|my al", 19)).toBeNull();
+    expect(findWikilinkTrigger("Line 1 [[\nLine 2", 16)).toBeNull();
   });
 });

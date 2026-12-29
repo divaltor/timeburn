@@ -6,9 +6,9 @@ A 5-column planner for Obsidian. Put Today, Week, Month, Year, and Lifetime next
 
 ## How it works
 
-Each column points to a Markdown note. Checkboxes in that note become goals, and everything else below the separator is a plain notes area that saves automatically as you type without touching your `- [ ]` lines.
+Each column points to a Markdown note. Checkboxes in that note become goals (including Minimal Theme alternative checkbox statuses), and everything else below the separator is a plain notes area that saves automatically as you type without touching your `- [ ]` lines.
 
-Progress bars at the top of each column track elapsed time: a continuous bar for Today and Lifetime, 7 day segments for Week, and a solid bar with remaining dots for Month and Year. Drag goals between columns to reschedule them, click a goal to edit it inline, or filter the board by `#tag`.
+Progress bars at the top of each column track elapsed time: a continuous bar for Today and Lifetime, 7 day segments for Week, and a solid bar with remaining dots for Month and Year. Drag goals between columns to reschedule them, click a goal to edit it inline with `[[` note autocomplete, or right-click a checkbox to pick a task type.
 
 Timeburn reads your Obsidian theme variables instead of shipping its own palette, so it follows whatever light or dark theme you already use.
 
@@ -26,6 +26,7 @@ You can also turn on **Use weekly note for day column** to keep `Today` inside t
 | `Arrow keys` or `J` / `K` | Move between goals and columns              |
 | `Space`                   | Toggle completion                           |
 | `Enter` or `E`            | Edit goal inline                            |
+| `S`                       | Change task type (Minimal Theme statuses)   |
 | `Alt + Arrows`            | Reorder a goal or move it to another column |
 | `R`                       | Focus the inline notes area                 |
 | `[` / `]`                 | Step the active column backward or forward  |
