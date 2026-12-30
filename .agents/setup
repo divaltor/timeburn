@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+step() {
+	printf '==> %s\n' "$1"
+	SECONDS=0
+}
+
+done_step() {
+	printf '    done in %ss\n' "$SECONDS"
+}
+
+bun_version="$(jq -r '.packageManager | sub("^bun@"; "")' package.json)"
+bun_bin="$HOME/.bun/bin/bun"
+
+step "Install Bun $bun_version"
+if [[ "$("$bun_bin" --version 2>/dev/null || true)" != "$bun_version" ]]; then
+	curl -fsSL --compressed https://bun.sh/install | BUN_INSTALL="$HOME/.bun" bash -s "bun-v$bun_version" >/dev/null
+fi
+# ~/.local/bin precedes the image's /usr/local/bin on PATH in every orb shell and service.
+mkdir -p "$HOME/.local/bin"
+ln -sf "$bun_bin" "$HOME/.local/bin/bun"
+ln -sf "$bun_bin" "$HOME/.local/bin/bunx"
+done_step
+
+step "Install dependencies"
+"$bun_bin" install --frozen-lockfile
+done_step
