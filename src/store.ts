@@ -240,7 +240,7 @@ export class TimeburnStore {
           filePath: resolved.filePath,
           taskSection: daySection,
           notesSection: daySection,
-          notesLabel: "Day notes",
+          notesLabel: "Daily notes",
           anchorDate: target,
         };
       }

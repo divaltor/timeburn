@@ -83,7 +83,7 @@ export interface HorizonColumnMeta {
   taskSection?: SectionTarget;
   /** Section target for inline prose notes in this column */
   notesSection?: SectionTarget;
-  /** Display label for the inline notes area (e.g. "Weekly notes", "Day notes", "Notes") */
+  /** Display label for the inline notes area (e.g. "Weekly notes", "Daily notes", "Notes") */
   notesLabel: string;
   /** Date used when lazily creating a new weekly note */
   anchorDate?: Date;

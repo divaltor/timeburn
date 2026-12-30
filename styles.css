@@ -18,18 +18,33 @@
   -webkit-text-size-adjust: 100%;
 }
 
+/* Obsidian shrinks .app-container by --keyboard-height and folds the keyboard height into
+   --safe-area-inset-bottom; zero navbar and bottom safe-area clearance while the keyboard is open. */
+body.is-tablet .workspace-leaf-content .view-content.tb-view-root,
+body.is-phone .workspace-leaf-content .view-content.tb-view-root {
+  --tb-kb-closed: max(0px, 1px - var(--keyboard-height, 0px));
+  --tb-safe-area-bottom: min(
+    max(
+      env(safe-area-inset-bottom, 0px),
+      var(--safe-area-inset-bottom, 0px) - var(--keyboard-height, 0px)
+    ),
+    calc(var(--tb-kb-closed) * 999)
+  );
+}
+
 /* Tablets have no desktop status bar or phone floating navbar—clear only the OS safe area. */
 body.is-tablet .workspace-leaf-content .view-content.tb-view-root {
-  --tb-footer-bottom-clearance: calc(
-    16px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))
-  );
+  --tb-footer-bottom-clearance: calc(16px + var(--tb-safe-area-bottom));
 }
 
 /* Phones float the Obsidian bottom navigation bar over the view—clear both bar and safe area. */
 body.is-phone .workspace-leaf-content .view-content.tb-view-root {
+  --tb-navbar-clearance: min(
+    calc(var(--navbar-height, 52px) + 8px),
+    calc(var(--tb-kb-closed) * 999)
+  );
   --tb-footer-bottom-clearance: calc(
-    var(--navbar-height, 52px) + 8px +
-      max(16px, env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))
+    var(--tb-navbar-clearance) + max(16px, var(--tb-safe-area-bottom))
   );
 }
 
@@ -1051,6 +1066,7 @@ body.is-phone .workspace-leaf-content .view-content.tb-view-root {
   resize: none;
   overflow: hidden;
   border: none;
+  border-radius: 0;
   outline: none;
   box-shadow: none;
   background: transparent;
@@ -1216,6 +1232,7 @@ body.is-phone .workspace-leaf-content .view-content.tb-view-root {
   resize: none;
   overflow: hidden;
   border: none;
+  border-radius: 0;
   outline: none;
   box-shadow: none;
   background: transparent;

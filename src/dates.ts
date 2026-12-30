@@ -482,7 +482,7 @@ function getDayMeta(
     filePath,
     taskSection: defaultSection,
     notesSection: defaultSection,
-    notesLabel: "Day notes",
+    notesLabel: "Daily notes",
     anchorDate: target,
     offset,
     isCurrent: offset === 0,
