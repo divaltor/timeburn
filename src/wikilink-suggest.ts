@@ -138,7 +138,7 @@ function collectSuggestions(app: App, rawQuery: string): WikilinkCandidate[] {
 export function attachWikilinkSuggest(
   app: App,
   textarea: HTMLTextAreaElement,
-  sourcePath: string,
+  sourcePath: string | (() => string),
   onAfterInsert?: () => void,
 ): WikilinkSuggestHandle {
   const doc = textarea.ownerDocument;
@@ -194,8 +194,19 @@ export function attachWikilinkSuggest(
     nextEl?.setAttr("aria-selected", "true");
     textarea.setAttr(ARIA_ACTIVEDESCENDANT, `${listboxId}-opt-${selectedIndex}`);
 
-    if (scrollIntoView) {
-      nextEl?.scrollIntoView({ block: "nearest" });
+    if (scrollIntoView && nextEl !== undefined) {
+      const container = nextEl.parentElement;
+
+      if (container !== null) {
+        const itemTop = nextEl.offsetTop;
+        const itemBottom = itemTop + nextEl.offsetHeight;
+
+        if (itemTop < container.scrollTop) {
+          container.scrollTop = itemTop;
+        } else if (itemBottom > container.scrollTop + container.clientHeight) {
+          container.scrollTop = itemBottom - container.clientHeight;
+        }
+      }
     }
   };
 
@@ -204,13 +215,14 @@ export function attachWikilinkSuggest(
 
     if (candidate === undefined || activeTrigger === null) return;
 
-    const linktext = app.metadataCache.fileToLinktext(candidate.file, sourcePath, true);
+    const resolvedSourcePath = typeof sourcePath === "function" ? sourcePath() : sourcePath;
+    const linktext = app.metadataCache.fileToLinktext(candidate.file, resolvedSourcePath, true);
     const replaced = applyWikilinkReplacement(textarea.value, activeTrigger, linktext, candidate.alias);
 
     textarea.value = replaced.value;
     textarea.setSelectionRange(replaced.cursor, replaced.cursor);
     close();
-    textarea.focus();
+    textarea.focus({ preventScroll: true });
     onAfterInsert?.();
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   };

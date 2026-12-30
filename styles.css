@@ -9,7 +9,7 @@
   --tb-checkbox-center: 7.5px;
   --tb-footer-bottom-clearance: max(40px, var(--status-bar-scroll-padding, 40px));
   padding: 0;
-  overflow: hidden;
+  overflow: clip;
   background-color: var(--background-primary);
   color: var(--text-normal);
   font-family: var(--font-interface);
@@ -50,6 +50,10 @@ body.is-phone .workspace-leaf-content .view-content.tb-view-root {
 
 .tb-view-root:focus {
   outline: none;
+}
+
+.workspace-leaf-content .tb-view-root [hidden] {
+  display: none;
 }
 
 /* Error recovery state */
@@ -875,58 +879,73 @@ body.is-phone .workspace-leaf-content .view-content.tb-view-root {
   background-color: var(--text-normal);
 }
 
-.workspace-leaf-content .tb-view-root button.tb-checkbox.is-checked {
+.workspace-leaf-content .tb-view-root button.tb-checkbox.is-checked,
+.menu .tb-status-menu-badge.is-checked {
   background-color: var(--text-normal);
   border-color: var(--text-normal);
   color: var(--background-primary);
 }
 
-.workspace-leaf-content .tb-view-root button.tb-checkbox[data-presentation="half"] {
+.workspace-leaf-content .tb-view-root button.tb-checkbox[data-presentation="half"],
+.menu .tb-status-menu-badge[data-presentation="half"] {
   border-color: var(--text-normal);
   background-image: linear-gradient(to right, var(--text-normal) 50%, transparent 50%);
 }
 
-.workspace-leaf-content .tb-view-root button.tb-checkbox[data-presentation="box-muted"] {
+.workspace-leaf-content .tb-view-root button.tb-checkbox[data-presentation="box-muted"],
+.menu .tb-status-menu-badge[data-presentation="box-muted"] {
   border-color: var(--text-faint);
   background-color: color-mix(in srgb, var(--text-faint) 18%, transparent);
   color: var(--text-muted);
 }
 
-.workspace-leaf-content .tb-view-root button.tb-checkbox[data-presentation="icon"] {
+.workspace-leaf-content .tb-view-root button.tb-checkbox[data-presentation="icon"],
+.menu .tb-status-menu-badge[data-presentation="icon"] {
   border-color: transparent;
   background-color: transparent;
+}
+
+.workspace-leaf-content .tb-view-root button.tb-checkbox[data-presentation="icon"] {
   border-radius: 5px;
 }
 
-.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="muted"] {
+.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="muted"],
+.menu .tb-status-menu-badge[data-tone="muted"] {
   color: var(--text-muted);
 }
 
-.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="red"] {
+.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="red"],
+.menu .tb-status-menu-badge[data-tone="red"] {
   color: var(--color-red);
 }
 
-.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="orange"] {
+.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="orange"],
+.menu .tb-status-menu-badge[data-tone="orange"] {
   color: var(--color-orange);
 }
 
-.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="yellow"] {
+.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="yellow"],
+.menu .tb-status-menu-badge[data-tone="yellow"] {
   color: var(--color-yellow);
 }
 
-.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="green"] {
+.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="green"],
+.menu .tb-status-menu-badge[data-tone="green"] {
   color: var(--color-green);
 }
 
-.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="cyan"] {
+.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="cyan"],
+.menu .tb-status-menu-badge[data-tone="cyan"] {
   color: var(--color-cyan);
 }
 
-.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="blue"] {
+.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="blue"],
+.menu .tb-status-menu-badge[data-tone="blue"] {
   color: var(--color-blue);
 }
 
-.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="purple"] {
+.workspace-leaf-content .tb-view-root button.tb-checkbox[data-tone="purple"],
+.menu .tb-status-menu-badge[data-tone="purple"] {
   color: var(--color-purple);
 }
 
@@ -1803,60 +1822,6 @@ body.is-phone .workspace-leaf-content .view-content.tb-view-root {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-}
-
-.menu .tb-status-menu-badge.is-checked {
-  background-color: var(--text-normal);
-  border-color: var(--text-normal);
-  color: var(--background-primary);
-}
-
-.menu .tb-status-menu-badge[data-presentation="half"] {
-  border-color: var(--text-normal);
-  background-image: linear-gradient(to right, var(--text-normal) 50%, transparent 50%);
-}
-
-.menu .tb-status-menu-badge[data-presentation="box-muted"] {
-  border-color: var(--text-faint);
-  background-color: color-mix(in srgb, var(--text-faint) 18%, transparent);
-  color: var(--text-muted);
-}
-
-.menu .tb-status-menu-badge[data-presentation="icon"] {
-  border-color: transparent;
-  background-color: transparent;
-}
-
-.menu .tb-status-menu-badge[data-tone="muted"] {
-  color: var(--text-muted);
-}
-
-.menu .tb-status-menu-badge[data-tone="red"] {
-  color: var(--color-red);
-}
-
-.menu .tb-status-menu-badge[data-tone="orange"] {
-  color: var(--color-orange);
-}
-
-.menu .tb-status-menu-badge[data-tone="yellow"] {
-  color: var(--color-yellow);
-}
-
-.menu .tb-status-menu-badge[data-tone="green"] {
-  color: var(--color-green);
-}
-
-.menu .tb-status-menu-badge[data-tone="cyan"] {
-  color: var(--color-cyan);
-}
-
-.menu .tb-status-menu-badge[data-tone="blue"] {
-  color: var(--color-blue);
-}
-
-.menu .tb-status-menu-badge[data-tone="purple"] {
-  color: var(--color-purple);
 }
 
 .menu .tb-status-menu-icon {
