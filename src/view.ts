@@ -1898,12 +1898,12 @@ export class TimeburnView extends ItemView {
     setIcon(menuBtn, "more-horizontal");
     menuBtn.addEventListener("click", (evt) => {
       evt.stopPropagation();
-      this.createTaskMenu(row, mount, task, sourceSection, bodyWrap).showAtMouseEvent(evt);
+      this.createTaskMenu(row, mount, task, sourceKind, sourceSection, bodyWrap).showAtMouseEvent(evt);
     });
 
     row.addEventListener("contextmenu", (evt) => {
       evt.preventDefault();
-      this.createTaskMenu(row, mount, task, sourceSection, bodyWrap).showAtMouseEvent(evt);
+      this.createTaskMenu(row, mount, task, sourceKind, sourceSection, bodyWrap).showAtMouseEvent(evt);
     });
   }
 
@@ -2002,7 +2002,7 @@ export class TimeburnView extends ItemView {
       if (!evt.repeat) {
         evt.preventDefault();
         evt.stopPropagation();
-        this.openTaskMenuAtElement(row, mount, task, sourceSection, bodyWrap);
+        this.openTaskMenuAtElement(row, mount, task, sourceKind, sourceSection, bodyWrap);
       }
 
       return;
@@ -2457,6 +2457,7 @@ export class TimeburnView extends ItemView {
     row: HTMLElement,
     mount: ColumnMount,
     task: TimeburnTask,
+    sourceKind: HorizonKind | "catchup",
     sourceSection: SectionTarget | undefined,
     bodyWrap: HTMLElement,
   ): Menu {
@@ -2530,16 +2531,23 @@ export class TimeburnView extends ItemView {
 
     menu.addSeparator();
 
-    const dayNow = store.resolveColumnMeta("day", now, this.offsets);
-    const dayNext = store.resolveColumnMeta("day", now, { ...this.offsets, day: this.offsets.day + 1 });
+    const dayToday = store.resolveColumnMeta("day", now, { ...this.offsets, day: 0 });
     const weekNow = store.resolveColumnMeta("week", now, this.offsets);
     const monthNow = store.resolveColumnMeta("month", now, this.offsets);
     const yearNow = store.resolveColumnMeta("year", now, this.offsets);
     const lifeNow = store.resolveColumnMeta("lifetime", now, this.offsets);
+    const showTomorrow = sourceKind === "catchup" || (sourceKind === "day" && this.offsets.day <= 0);
 
     const moveTargets: { label: string; target: TaskLocation }[] = [
-      { label: "Move to today", target: this.columnTaskLocation(dayNow) },
-      { label: "Move to tomorrow", target: this.columnTaskLocation(dayNext) },
+      { label: "Move to today", target: this.columnTaskLocation(dayToday) },
+      ...(showTomorrow
+        ? [
+            {
+              label: "Move to tomorrow",
+              target: this.columnTaskLocation(store.resolveColumnMeta("day", now, { ...this.offsets, day: 1 })),
+            },
+          ]
+        : []),
       { label: "Move to week", target: this.columnTaskLocation(weekNow) },
       { label: "Move to month", target: this.columnTaskLocation(monthNow) },
       { label: "Move to year", target: this.columnTaskLocation(yearNow) },
@@ -2595,11 +2603,12 @@ export class TimeburnView extends ItemView {
     el: HTMLElement,
     mount: ColumnMount,
     task: TimeburnTask,
+    sourceKind: HorizonKind | "catchup",
     sourceSection: SectionTarget | undefined,
     bodyWrap: HTMLElement,
   ): void {
     const rect = el.getBoundingClientRect();
-    this.createTaskMenu(el, mount, task, sourceSection, bodyWrap).showAtPosition({
+    this.createTaskMenu(el, mount, task, sourceKind, sourceSection, bodyWrap).showAtPosition({
       x: Math.round(rect.left + Math.min(rect.width - 24, 160)),
       y: Math.round(rect.bottom + 4),
     });
