@@ -35,6 +35,7 @@ const DROP_BEFORE_CLASS = "is-drop-before";
 const DROP_TARGET_CLASS = "is-drop-target";
 const MEASURING_CLASS = "is-measuring";
 const EDITING_CLASS = "is-editing";
+const KEYBOARD_OPEN_CLASS = "is-keyboard-open";
 const BRAND_TITLE_ID = "tb-brand-title";
 const EDIT_HEIGHT_VAR = "--tb-edit-height";
 const SCROLL_PADDING_PX = 16;
@@ -502,8 +503,35 @@ export class TimeburnView extends ItemView {
     const win = doc.defaultView ?? window;
     const vv = win.visualViewport;
 
+    const isTextEntryFocused = (): boolean => {
+      const active = doc.activeElement;
+
+      return (
+        active !== null &&
+        this.contentEl.contains(active) &&
+        (active.tagName === "TEXTAREA" || active.tagName === "INPUT")
+      );
+    };
+
+    const handleKeyboardShow = (): void => {
+      if (this.isClosed || !isTextEntryFocused()) return;
+
+      this.contentEl.addClass(KEYBOARD_OPEN_CLASS);
+    };
+
+    const handleKeyboardHide = (): void => {
+      if (this.isClosed) return;
+
+      this.contentEl.removeClass(KEYBOARD_OPEN_CLASS);
+      scheduleReset();
+    };
+
     const resetViewport = (): void => {
       if (this.isClosed) return;
+
+      if (!isTextEntryFocused()) {
+        this.contentEl.removeClass(KEYBOARD_OPEN_CLASS);
+      }
 
       const winScrolled = win.scrollY !== 0 || win.scrollX !== 0;
       const vvScrolled = (vv?.offsetTop ?? 0) > 0 || (vv?.offsetLeft ?? 0) > 0;
@@ -535,14 +563,19 @@ export class TimeburnView extends ItemView {
     vv?.addEventListener("scroll", resetViewport);
     // oxlint-disable-next-line github/prefer-observers -- VisualViewport resize tracks iOS keyboard dismissal.
     vv?.addEventListener("resize", scheduleReset);
-    win.addEventListener("keyboardWillHide", scheduleReset);
-    win.addEventListener("keyboardDidHide", scheduleReset);
+    win.addEventListener("keyboardWillShow", handleKeyboardShow);
+    win.addEventListener("keyboardDidShow", handleKeyboardShow);
+    win.addEventListener("keyboardWillHide", handleKeyboardHide);
+    win.addEventListener("keyboardDidHide", handleKeyboardHide);
 
     this.register(() => {
+      this.contentEl.removeClass(KEYBOARD_OPEN_CLASS);
       vv?.removeEventListener("scroll", resetViewport);
       vv?.removeEventListener("resize", scheduleReset);
-      win.removeEventListener("keyboardWillHide", scheduleReset);
-      win.removeEventListener("keyboardDidHide", scheduleReset);
+      win.removeEventListener("keyboardWillShow", handleKeyboardShow);
+      win.removeEventListener("keyboardDidShow", handleKeyboardShow);
+      win.removeEventListener("keyboardWillHide", handleKeyboardHide);
+      win.removeEventListener("keyboardDidHide", handleKeyboardHide);
     });
 
     this.registerDomEvent(this.contentEl, "focusout", scheduleReset);
