@@ -8,6 +8,9 @@
   --tb-input-font-size: 13.5px;
   --tb-checkbox-center: 7.5px;
   --tb-footer-bottom-clearance: max(40px, var(--status-bar-scroll-padding, 40px));
+  /* overflow: clip is not a scroll container, so min-height: 0 is required for flex shrinking past Obsidian's top margin/header. */
+  flex: 1 1 0;
+  min-height: 0;
   padding: 0;
   overflow: clip;
   background-color: var(--background-primary);
@@ -19,13 +22,22 @@
 }
 
 /* Clear the OS safe area and phone floating navbar without relying on --keyboard-height math. */
-body.is-tablet .workspace-leaf-content .view-content.tb-view-root {
+body.is-tablet .workspace-leaf-content .view-content.tb-view-root:not(.is-keyboard-open) {
   --tb-footer-bottom-clearance: calc(16px + env(safe-area-inset-bottom, 0px));
 }
 
-body.is-phone .workspace-leaf-content .view-content.tb-view-root {
+body.is-phone .workspace-leaf-content .view-content.tb-view-root:not(.is-keyboard-open) {
   --tb-footer-bottom-clearance: calc(
     max(52px, var(--navbar-height, 52px)) + 8px + max(16px, env(safe-area-inset-bottom, 0px))
+  );
+}
+
+body.is-phone.has-native-chrome:not(.has-native-bar, .is-android)
+  .workspace-leaf-content
+  .view-content.tb-view-root:not(.is-keyboard-open) {
+  --tb-footer-bottom-clearance: max(
+    calc(var(--native-toolbar-clearance, 76px) + 8px),
+    calc(16px + env(safe-area-inset-bottom, 0px))
   );
 }
 
